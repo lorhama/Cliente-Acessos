@@ -195,7 +195,23 @@ function atualizarPalco() {
 }
 function render() {
   renderChips(); renderLista(); renderTopo(); renderAbas(); renderFaixa(); renderViews(); atualizarPalco();
+  requestAnimationFrame(enviarPalco);
 }
+// Diz ao programa qual conexão está na frente e onde fica a área da aba: a sessão remota (janela do Web Client) é posicionada ali
+let ultimoPalco = '';
+function enviarPalco() {
+  if (!D) return;   // os dados ainda estão carregando
+  const l = lojaAtual(), s = l ? sessoes.get(abaAtual()) : null, r = $('stage').getBoundingClientRect();
+  const p = { conId: s ? s.conId : null, x: r.left, y: r.top, w: r.width, h: r.height };
+  const k = JSON.stringify(p); if (k === ultimoPalco) return; ultimoPalco = k;
+  api.palco(p);
+}
+window.addEventListener('resize', enviarPalco);
+new ResizeObserver(enviarPalco).observe($('stage'));
+// janela de diálogo aberta (nova loja, configurações...): a sessão remota fica escondida enquanto ela estiver aberta
+let modalAnterior = false;
+function enviarModal() { const m = !!document.querySelector('dialog[open]'); if (m !== modalAnterior) { modalAnterior = m; api.modal(m); } }
+new MutationObserver(enviarModal).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
 
 // ---------- sessões do Web Client ----------
 function copiarSenha(c) {
@@ -212,10 +228,13 @@ function criarSessao(l, c) {
   wv.addEventListener('render-process-gone', () => toast('A aba da sessão ' + c.apelido + ' parou de responder. Use “Recarregar”.'));
   // o endereço precisa estar definido ANTES de entrar na tela: é nesse momento que o programa confere partição e endereço
   wv.setAttribute('src', urlOk(D.config.urlWebClient) ? D.config.urlWebClient : URL_PADRAO);
+  const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, wv, histId: '', inicio: Date.now(), registrada: false };
+  // quando a aba carrega, o programa fica sabendo qual conexão ela é (as janelas que ela abrir, como a sessão remota, ficam nesta aba)
+  wv.addEventListener('dom-ready', () => { if (s.registrada) return; try { api.registrarWebview(c.id, wv.getWebContentsId()); s.registrada = true; } catch (e) { /* tenta de novo no próximo carregamento */ } });
   $('stage').append(wv);
   const hist = { id: novoId(), lojaId: l.id, conId: c.id, apelido: c.apelido, inicio: new Date().toISOString(), fim: '' };
   D.historico.push(hist);
-  const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, wv, histId: hist.id, inicio: Date.now() };
+  s.histId = hist.id;
   sessoes.set(c.id, s);
   return s;
 }
@@ -240,12 +259,14 @@ function fecharSessao(conId, perguntar) {
   if (perguntar && !confirm('Fechar a sessão “' + s.apelido + '”? A conexão com o computador do cliente será encerrada.')) return;
   const hh = D.historico.find(x => x.id === s.histId); if (hh) hh.fim = new Date().toISOString();
   try { s.wv.remove(); } catch (e) { /* */ }
+  api.sessaoFechada(conId, true);   // fecha também a sessão remota embutida dessa aba
   sessoes.delete(conId);
   if (abaDaLoja[s.lojaId] === conId) abaDaLoja[s.lojaId] = 'lista';
   persistir(); render();
 }
 function recarregar(s) {
   if (!confirm('Recarregar a página encerra a conexão com o cliente. Continuar?')) return;
+  api.sessaoFechada(s.conId, false);
   try { s.wv.reload(); } catch (e) { toast('Não foi possível recarregar agora.'); }
 }
 
@@ -315,7 +336,7 @@ function excluirCon(l, c) {
 }
 
 // ---------- configurações, atualização, novidades, sobre ----------
-function abrirCfg() { $('urlWeb').value = D.config.urlWebClient; $('senhaPadrao').value = D.config.senhaPadrao; mostrarSenha('senhaPadrao', false); $('dlgCfg').showModal(); }
+function abrirCfg() { $('sessaoEmAba').checked = D.config.sessaoEmAba !== false; $('urlWeb').value = D.config.urlWebClient; $('senhaPadrao').value = D.config.senhaPadrao; mostrarSenha('senhaPadrao', false); $('dlgCfg').showModal(); }
 function salvarUrl(url) {
   if (!urlOk(url)) { toast('Use um endereço https do teamviewer.com (ex.: ' + URL_PADRAO + ').'); return; }
   D.config.urlWebClient = url; $('urlWeb').value = url; persistir(); toast('Endereço salvo. Vale para as próximas sessões.');
@@ -400,6 +421,7 @@ document.addEventListener('click', e => {
   }
 });
 $('busca').addEventListener('input', renderLista);
+$('sessaoEmAba').addEventListener('change', e => { D.config.sessaoEmAba = e.target.checked; persistir(); api.configSessaoEmAba(e.target.checked); toast(e.target.checked ? 'As próximas sessões remotas abrem dentro da aba.' : 'As próximas sessões remotas abrem em janela separada.'); });
 window.addEventListener('beforeunload', () => {
   const agora = new Date().toISOString();
   sessoes.forEach(s => { const hh = D && D.historico.find(x => x.id === s.histId); if (hh && !hh.fim) hh.fim = agora; });
@@ -414,7 +436,9 @@ window.addEventListener('beforeunload', () => {
   if (!D.ui.sel && D.lojas.length) D.ui.sel = D.lojas[0].id;
   // sessões que ficaram abertas quando o programa foi fechado de forma inesperada ficam sem horário de fim
   $('versao').textContent = 'Versão ' + info.versao;
+  api.configSessaoEmAba(D.config.sessaoEmAba !== false);
   render();
-  api.aoMenu(acao => { ({ backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre })[acao]?.(); });
+  api.aoMenu(acao => { ({ backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
+    'embutir-falhou': () => { D.config.sessaoEmAba = false; persistir(); toast('Não foi possível abrir a sessão dentro da aba. Clique em Conectar de novo: ela vai abrir em janela separada (dá para trocar em Configurações).'); } })[acao]?.(); });
   atualizarBanner(); setInterval(atualizarBanner, 60000);
 })();

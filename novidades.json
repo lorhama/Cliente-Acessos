@@ -1,6 +1,24 @@
 {
  "versoes": [
   {
+   "versao": "1.0.3",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Configurações: opção para voltar a abrir a sessão em janela separada"
+    }
+   ]
+  },
+  {
    "versao": "1.0.2",
    "data": "17/11/2026",
    "itens": [

@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('acessosApi', {
   salvarSync: d => ipcRenderer.sendSync('dados:salvar-sync', d),
   copiar: t => ipcRenderer.invoke('copiar', t),
   copiarSenha: t => ipcRenderer.invoke('copiar-senha', t),
+  // sessão remota dentro da aba (ver embutir.js)
+  registrarWebview: (conId, wcId) => ipcRenderer.send('sessao:webview', conId, wcId),
+  palco: p => ipcRenderer.send('sessao:palco', p),
+  modal: aberto => ipcRenderer.send('sessao:modal', !!aberto),
+  sessaoFechada: (conId, tudo) => ipcRenderer.send('sessao:fechada', conId, !!tudo),
+  configSessaoEmAba: b => ipcRenderer.send('config:sessao-em-aba', !!b),
   info: () => ipcRenderer.invoke('app:info'),
   backupAgora: () => ipcRenderer.invoke('backup:agora'),
   abrirPasta: () => ipcRenderer.invoke('pasta:abrir'),

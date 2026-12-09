@@ -1,5 +1,10 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.3 — 09/12/2026
+- Correção: Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão
+- Melhoria: A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba
+- Melhoria: Configurações: opção para voltar a abrir a sessão em janela separada
+
 ## 1.0.2 — 17/11/2026
 - Melhoria: Senha do TeamViewer em cada conexão, já sugerida com a senha padrão (#tvtrier!), que pode ser trocada em Configurações
 - Melhoria: Botão “Copiar senha” no cartão e na faixa da sessão (a senha sai da área de transferência em 1 minuto)

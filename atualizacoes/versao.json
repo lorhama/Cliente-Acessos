@@ -1,18 +1,22 @@
 {
- "versao": "1.0.2",
- "data": "17/11/2026",
- "arquivo": "atualizacao-1.0.2.zip",
- "sha256": "5045f54eb8f1d8e93e932d5070bce0186db24896ede133946c6f9cff69c598eb",
- "tamanho": 59476,
- "assinatura": "BGd8vJNOAEJDIgSIvRICesfqm/S3GD2D7G9hZw518VfeqZtj109LSzH+n1kWLiNuFamUylLMzhcQYo8yCLMcCw==",
+ "versao": "1.0.3",
+ "data": "09/12/2026",
+ "arquivo": "atualizacao-1.0.3.zip",
+ "sha256": "dfc98dfcb7f838d7f005a221278c1c01f605d0c2580190882e73b3348f3ea4b5",
+ "tamanho": 63430,
+ "assinatura": "RSxO7dBJkCQA5Roav7cb9wzAWBA3s/04hoqfbIBYaruukcwWqtOk6zNJJ2ToCKRRTT/F+Njv8XX48bzGkFyiAg==",
  "notas": [
   {
-   "tipo": "melhoria",
-   "texto": "Senha do TeamViewer em cada conexão, já sugerida com a senha padrão (#tvtrier!), que pode ser trocada em Configurações"
+   "tipo": "correcao",
+   "texto": "Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão"
   },
   {
    "tipo": "melhoria",
-   "texto": "Botão “Copiar senha” no cartão e na faixa da sessão (a senha sai da área de transferência em 1 minuto)"
+   "texto": "A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba"
+  },
+  {
+   "tipo": "melhoria",
+   "texto": "Configurações: opção para voltar a abrir a sessão em janela separada"
   }
  ]
 }

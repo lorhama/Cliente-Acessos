@@ -1,13 +1,15 @@
 // Cliente Acessos — painel de acessos remotos por loja. Janela principal (Electron).
 // A tela (renderer) mostra as lojas e abre o Web Client do TeamViewer em abas (<webview>) dentro do próprio programa.
-const { app, BrowserWindow, Menu, dialog, shell, ipcMain, session, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell, ipcMain, session, clipboard, webContents, WebContentsView } = require('electron');
 const path = require('path');
 const dados = require('./dados');
 const atu = require('./atualizador');
 const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA } = require('./util');
+const embutir = require('./embutir');
 
 const PARTICAO = 'persist:teamviewer';   // sessão própria: o login do TeamViewer fica guardado entre as aberturas
 let win = null;
+let sessaoEmAba = true;   // abrir a sessão remota dentro da aba (padrão) ou em janela separada (Configurações)
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -21,16 +23,30 @@ if (!app.requestSingleInstanceLock()) {
       prefs.nodeIntegration = false; prefs.nodeIntegrationInSubFrames = false; prefs.contextIsolation = true;
       if (params.partition !== PARTICAO || !urlTeamViewerOk(params.src)) e.preventDefault();
     });
-    if (wc.getType() === 'webview') {
-      // janelas auxiliares (ex.: login com Google/Microsoft/Apple, transferência de arquivos) abrem dentro do programa; o resto vai para o navegador
-      wc.setWindowOpenHandler(({ url }) => {
-        const ok = url === 'about:blank' || (ehHttps(url) && (HOSTS_OK.test(hostDe(url)) || HOSTS_LOGIN.test(hostDe(url))));
-        if (ok) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 560, height: 720 } };
-        if (ehHttps(url)) shell.openExternal(url);
-        return { action: 'deny' };
-      });
-    }
+    if (wc.getType() === 'webview') tratarJanelas(wc);
   });
+
+  // Janelas que o Web Client abre (a sessão remota, login com Google/Microsoft/Apple, transferência de arquivos). Só TeamViewer e os
+  // sites de login são aceitos; o resto vai para o navegador. A janela da sessão fica DENTRO da aba da conexão (embutidor);
+  // se a opção estiver desligada, ou der erro, abre numa janela separada como antes.
+  function tratarJanelas(wc) {
+    wc.setWindowOpenHandler(({ url, disposition }) => {
+      const ok = url === 'about:blank' || (ehHttps(url) && (HOSTS_OK.test(hostDe(url)) || HOSTS_LOGIN.test(hostDe(url))));
+      if (!ok) { if (ehHttps(url)) shell.openExternal(url); return { action: 'deny' }; }
+      const conId = embutidor.conDe(wc.id);
+      if (sessaoEmAba && conId && typeof WebContentsView === 'function' && disposition !== 'background-tab') {
+        return { action: 'allow', createWindow: options => {
+          try { return embutidor.novoPopup(conId, options); }
+          catch (e) { sessaoEmAba = false; enviarMenu('embutir-falhou'); throw e; }
+        } };
+      }
+      return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 560, height: 720 } };
+    });
+  }
+  const embutidor = embutir.criar({
+    WebContentsView, janela: () => win, zoom: () => (win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1), aoCriar: tratarJanelas,
+  });
+  setInterval(() => embutidor.ajustar(), 1000);   // recolhe a janela da sessão quando o TeamViewer a fecha
 
   const confiavel = e => { try { return String(e.senderFrame.url).startsWith('file://'); } catch (x) { return false; } };
 
@@ -75,6 +91,17 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('dados:salvar', (e, d) => confiavel(e) ? dados.salvar(d) : { ok: false });
   ipcMain.on('dados:salvar-sync', (e, d) => { e.returnValue = confiavel(e) ? dados.salvar(d) : { ok: false }; });
   ipcMain.handle('copiar', (e, t) => { if (confiavel(e)) clipboard.writeText(String(t == null ? '' : t).slice(0, 200)); return true; });
+  // Sessão dentro da aba: a tela informa a aba da conexão (webview), qual aba está na frente e onde fica o palco
+  ipcMain.on('sessao:webview', (e, conId, wcId) => {
+    if (!confiavel(e)) return;
+    const g = webContents.fromId(Number(wcId));
+    if (g && !g.isDestroyed() && g.getType() === 'webview' && win && g.hostWebContents === win.webContents) embutidor.registrar(conId, g.id);
+  });
+  ipcMain.on('sessao:palco', (e, p) => { if (confiavel(e)) embutidor.palco(p); });
+  ipcMain.on('sessao:modal', (e, aberto) => { if (confiavel(e)) embutidor.modal(aberto); });
+  ipcMain.on('sessao:fechada', (e, conId, tudo) => { if (confiavel(e)) embutidor.fechar(conId, !!tudo); });
+  ipcMain.on('config:sessao-em-aba', (e, b) => { if (confiavel(e)) sessaoEmAba = !!b; });
+
   // Senha do TeamViewer: vai para a área de transferência e sai de lá sozinha em 1 minuto (se ainda for ela que estiver copiada)
   let senhaCopiada = '', tLimpar = null;
   const limparSenhaCopiada = () => { try { if (senhaCopiada && clipboard.readText() === senhaCopiada) clipboard.clear(); } catch (x) { /* */ } senhaCopiada = ''; };

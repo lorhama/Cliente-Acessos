@@ -86,6 +86,8 @@ webview.sessao.visivel{visibility:visible;pointer-events:auto}
 .senha-linha input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .ajuda{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .ajuda .mini{padding:2px 8px;border:1px solid var(--line)}
+.marca{display:flex;gap:8px;align-items:flex-start;color:var(--muted);font-size:12.5px;line-height:1.4}
+.marca input{margin-top:2px}
 .senha-info{font-size:12px;color:var(--muted)}
 .card-menu{display:flex;gap:2px}
 .vazio{border:1px dashed var(--line);border-radius:14px;padding:40px 20px;text-align:center;color:var(--muted);grid-column:1/-1}
@@ -123,5 +125,5 @@ label.campo,div.campo{display:flex;flex-direction:column;gap:4px;color:var(--mut
 .tipo.melhoria{background:var(--ok-bg);color:var(--ok)}
 .barra{height:8px;background:var(--line);border-radius:999px;overflow:hidden}
 .barra>i{display:block;height:100%;background:var(--brand);width:0}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:50}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:50}
 #toast.on{opacity:1}

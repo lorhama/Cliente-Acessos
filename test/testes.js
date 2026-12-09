@@ -92,6 +92,12 @@ t('senha: cada conexão guarda a sua; a senha padrão vem como #tvtrier! e pode 
   const d = tmp(); dados.init(d); dados.salvar(n);
   assert.deepStrictEqual(dados.carregar(), n);
 });
+t('config: sessão remota dentro da aba é o padrão e só desliga se estiver explicitamente false', () => {
+  assert.strictEqual(dados.normalizar(null).config.sessaoEmAba, true);
+  assert.strictEqual(dados.normalizar({ config: {} }).config.sessaoEmAba, true);
+  assert.strictEqual(dados.normalizar({ config: { sessaoEmAba: false } }).config.sessaoEmAba, false);
+  assert.strictEqual(dados.normalizar({ config: { sessaoEmAba: 'x' } }).config.sessaoEmAba, true);
+});
 t('salvar e carregar (ida e volta)', () => {
   const d = tmp(); dados.init(d);
   const x = dados.normalizar({ lojas: [{ id: 'L1', codigo: '33281', nome: 'Fraga', servico: 'Implantação', status: 'aguardando', conexoes: [{ id: 'C1', apelido: 'Caixa 1', tvid: '123456789', obs: '' }] }], ui: { sel: 'L1', filtro: 'todas' } });
@@ -161,7 +167,8 @@ t('tela: app.js executa sem erro quando a ponte do preload é uma propriedade gl
   assert(nomes.length === 1, 'esperava uma ponte no preload');
   const src = fs.readFileSync(path.join(RAIZ, 'renderer', 'app.js'), 'utf8');
   const el = () => new Proxy(function () {}, { get: (_t, k) => k === 'classList' ? { toggle() {}, add() {}, remove() {} } : (k === 'dataset' ? {} : el()), apply: () => el(), set: () => true });
-  const ctx = vm.createContext({ document: { getElementById: el, createElement: el, addEventListener() {}, createTextNode: el, body: el() }, window: { addEventListener() {} }, setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() {}, clearInterval() {}, console });
+  const ctx = vm.createContext({ document: { getElementById: el, createElement: el, addEventListener() {}, createTextNode: el, body: el() }, window: { addEventListener() {} }, setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() {}, clearInterval() {}, requestAnimationFrame() { return 0; },
+    ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} }, console });
   // a ponte: não configurável e não gravável, igual ao contextBridge
   vm.runInContext('Object.defineProperty(globalThis, ' + JSON.stringify(nomes[0]) + ', { value: { info: async () => null, carregar: async () => null }, configurable: false, writable: false });', ctx);
   ctx.window.acessosApi = vm.runInContext(nomes[0], ctx);
@@ -171,6 +178,84 @@ t('tela: app.js executa sem erro quando a ponte do preload é uma propriedade gl
   vm.runInContext("Object.defineProperty(globalThis, 'api', { value: {}, configurable: false });", ctx2);
   assert.throws(() => vm.runInContext('const api = 1;', ctx2), /already been declared/);
 });
+
+console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
+{
+  const embutir = require('../embutir');
+  let seq = 100;
+  class WC { constructor(id) { this.id = id || ++seq; this.morto = false; this.fechou = false; this.focou = false; } isDestroyed() { return this.morto; } close() { this.morto = true; this.fechou = true; } once() {} on() {} focus() { this.focou = true; } }
+  class View { constructor(op) { this.op = op; this.webContents = op.webContents || new WC(); this.bounds = null; this.visivel = true; } setBounds(b) { this.bounds = b; } setVisible(v) { this.visivel = v; } }
+  const novo = (zoom = 1) => {
+    const filhos = [];
+    const win = { isDestroyed: () => false, contentView: { addChildView: v => filhos.push(v), removeChildView: v => { const i = filhos.indexOf(v); if (i >= 0) filhos.splice(i, 1); } } };
+    const criadas = [];
+    const e = embutir.criar({ WebContentsView: View, janela: () => win, zoom: () => zoom, aoCriar: wc => criadas.push(wc) });
+    return { e, filhos, criadas };
+  };
+  t('a janela aberta pela aba vira view da janela principal, escondida até a aba estar na frente', () => {
+    const { e, filhos, criadas } = novo();
+    e.registrar('A', 7); assert.strictEqual(e.conDe(7), 'A'); assert.strictEqual(e.conDe(8), null);
+    const wc = new WC(55);
+    const r = e.novoPopup('A', { webPreferences: { sandbox: true }, webContents: wc });
+    assert.strictEqual(r, wc); assert.strictEqual(filhos.length, 1); assert.strictEqual(e.conDe(55), 'A'); assert.deepStrictEqual(criadas, [wc]);
+    assert.strictEqual(filhos[0].visivel, false, 'sem aba na frente: escondida');
+    e.palco({ conId: 'A', x: 420, y: 340, w: 1500, h: 800 });
+    assert.strictEqual(filhos[0].visivel, true); assert.deepStrictEqual(filhos[0].bounds, { x: 420, y: 340, width: 1500, height: 800 });
+  });
+  t('não repassa webContents indefinido ao Electron (quebra no Electron 31) e usa o fator de zoom', () => {
+    const { e, filhos } = novo(1.25);
+    e.novoPopup('A', { webPreferences: {} });
+    assert(!('webContents' in filhos[0].op), 'chave webContents não pode existir quando indefinida');
+    e.palco({ conId: 'A', x: 400, y: 300, w: 1000, h: 600 });
+    assert.deepStrictEqual(filhos[0].bounds, { x: 500, y: 375, width: 1250, height: 750 });
+  });
+  t('cada conexão na sua aba: só a aba da frente mostra a sessão; trocar de aba esconde e volta', () => {
+    const { e, filhos } = novo();
+    e.novoPopup('A', { webContents: new WC() }); e.novoPopup('B', { webContents: new WC() });
+    e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [true, false]);
+    e.palco({ conId: 'B', x: 0, y: 0, w: 900, h: 500 });
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [false, true]);
+    e.palco({ conId: null, x: 0, y: 0, w: 900, h: 500 });   // aba "Conexões"/"Histórico"
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [false, false]);
+    e.palco({ conId: 'A', x: 0, y: 0, w: 0, h: 0 });        // palco sem tamanho
+    assert.strictEqual(filhos[0].visivel, false);
+  });
+  t('janela de diálogo aberta esconde a sessão; ao fechar, ela volta', () => {
+    const { e, filhos } = novo();
+    e.novoPopup('A', { webContents: new WC() }); e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    e.modal(true); assert.strictEqual(filhos[0].visivel, false);
+    e.modal(false); assert.strictEqual(filhos[0].visivel, true);
+  });
+  t('mais de uma janela na mesma aba: só a última aparece; quando ela fecha, a anterior volta', () => {
+    const { e, filhos } = novo();
+    const w1 = new WC(), w2 = new WC();
+    e.novoPopup('A', { webContents: w1 }); e.novoPopup('A', { webContents: w2 });
+    e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [false, true]);
+    w2.morto = true; e.ajustar();   // o TeamViewer fechou a sessão (window.close)
+    assert.strictEqual(filhos.length, 1); assert.strictEqual(filhos[0].visivel, true); assert.strictEqual(e.quantas(), 1);
+  });
+  t('sessão encerrada pelo TeamViewer: a view sai da janela e a aba volta ao Web Client', () => {
+    const { e, filhos } = novo();
+    const w = new WC(); e.novoPopup('A', { webContents: w }); e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    w.morto = true; e.ajustar();
+    assert.strictEqual(filhos.length, 0); assert.strictEqual(e.quantas(), 0);
+  });
+  t('recarregar fecha só as janelas da aba e mantém o registro; fechar a aba tira tudo', () => {
+    const { e, filhos } = novo();
+    const w = new WC(); e.registrar('A', 7); e.novoPopup('A', { webContents: w }); e.novoPopup('B', { webContents: new WC() });
+    e.fechar('A', false);
+    assert(w.fechou); assert.strictEqual(filhos.length, 1); assert.strictEqual(e.conDe(7), 'A', 'a aba continua registrada'); assert.strictEqual(e.conDe(w.id), null);
+    e.fechar('A', true); assert.strictEqual(e.conDe(7), null);
+    assert.strictEqual(e.quantas(), 1, 'a outra aba não é afetada');
+  });
+  t('janela principal indisponível ou valores inválidos não derrubam nada', () => {
+    const e = embutir.criar({ WebContentsView: View, janela: () => null, zoom: () => 1 });
+    assert.throws(() => e.novoPopup('A', { webContents: new WC() }), /indispon/);
+    e.palco({ conId: 'A', x: 'a', y: null, w: NaN, h: undefined }); e.modal(true); e.fechar('X'); e.registrar(null, 'x'); e.ajustar();
+  });
+}
 
 console.log('\n' + ok + ' passaram, ' + falhas + ' falharam');
 process.exit(falhas ? 1 : 0);
