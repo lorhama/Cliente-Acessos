@@ -1,5 +1,9 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.14 — 10/12/2026
+- Correção: O programa deixava de fechar quando havia sessões abertas (levou 88 s na atualização e o TeamViewer mostrava “A aba principal foi fechada!”): as sessões agora somem primeiro, o aviso de “sair desta página?” do TeamViewer não trava mais o fechamento e o programa sai sozinho em 6 s se algo prender
+- Melhoria: Conexão mais rápida: o Web Client do TeamViewer passa a carregar já na abertura do programa (escondido) e fica carregado; a espera antes do clique caiu de 2,5 s para 0,8 s nas conexões seguintes e a pausa entre conexões de 2,5 s para 1 s
+
 ## 1.0.13 — 10/12/2026
 - Melhoria: Modo foco: esconde o menu lateral, o cabeçalho e a barra de menus do Windows; a sessão remota ocupa quase toda a janela, com as abas e os botões numa linha só (botão “Modo foco”, Ctrl+Shift+F ou menu Exibir; a escolha fica lembrada)
 

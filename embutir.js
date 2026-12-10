@@ -22,6 +22,7 @@ function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
   const popups = new Map();   // id da conexão -> [WebContentsView] (a última é a que aparece)
   let palco = { conId: null, x: 0, y: 0, w: 0, h: 0 };
   let modal = false;          // janela de diálogo aberta na tela principal: esconde a sessão para não ficar por cima dela
+  let encerrando = false;     // o programa está fechando: as sessões somem antes da aba principal (o TeamViewer mostraria "A aba principal foi fechada!")
 
   const vivo = v => { try { return !v.webContents.isDestroyed(); } catch (e) { return false; } };
   const win = () => { try { const w = janela(); return w && !w.isDestroyed() ? w : null; } catch (e) { return null; } };
@@ -52,7 +53,7 @@ function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
     const z = Number(zoom && zoom()) || 1;
     for (const [conId, lista] of popups) {
       lista.forEach((v, i) => {
-        const ver = !modal && conId === palco.conId && i === lista.length - 1 && palco.w > 2 && palco.h > 2;
+        const ver = !encerrando && !modal && conId === palco.conId && i === lista.length - 1 && palco.w > 2 && palco.h > 2;
         try {
           if (ver) v.setBounds({ x: Math.round(palco.x * z), y: Math.round(palco.y * z), width: Math.max(1, Math.round(palco.w * z)), height: Math.max(1, Math.round(palco.h * z)) });
           v.setVisible(ver);
@@ -105,6 +106,8 @@ function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
       ajustar();
     },
     modal(aberto) { modal = !!aberto; ajustar(); },
+    // o programa vai fechar (atualização, X da janela): esconde todas as sessões já, para o aviso do TeamViewer não aparecer
+    esconder() { encerrando = true; ajustar(); },
 
     // fecha as janelas embutidas da conexão (ao recarregar a aba); com tudo=true a aba foi fechada e o registro dela também sai
     fechar(conId, tudo) {

@@ -1,14 +1,18 @@
 {
- "versao": "1.0.13",
+ "versao": "1.0.14",
  "data": "10/12/2026",
- "arquivo": "atualizacao-1.0.13.zip",
- "sha256": "8fe83c6bba831bed2104f0a9784bf151b9e99d14d1db764ebc569e7c9e9171f8",
- "tamanho": 82038,
- "assinatura": "eTJB7695AQaV2zSWsReEyepjVGSuZ51iheNm3QxsNg59gSoXRS5b0Q4VhstAhckJJvz5cgFCN+cU1vKOtl7vAQ==",
+ "arquivo": "atualizacao-1.0.14.zip",
+ "sha256": "406313d680772274f8efbac8621adf027a05b17f347b06dd56f51922c7e6befc",
+ "tamanho": 83042,
+ "assinatura": "P/UYSTWVttqfzRV642iAuroAXrzeuYVtwSCeqPnwMr2mvvl+JKr5gxFAMNA5Xjdozfb7LXI57+neZKtykBqwBA==",
  "notas": [
   {
+   "tipo": "correcao",
+   "texto": "O programa deixava de fechar quando havia sessões abertas (levou 88 s na atualização e o TeamViewer mostrava “A aba principal foi fechada!”): as sessões agora somem primeiro, o aviso de “sair desta página?” do TeamViewer não trava mais o fechamento e o programa sai sozinho em 6 s se algo prender"
+  },
+  {
    "tipo": "melhoria",
-   "texto": "Modo foco: esconde o menu lateral, o cabeçalho e a barra de menus do Windows; a sessão remota ocupa quase toda a janela, com as abas e os botões numa linha só (botão “Modo foco”, Ctrl+Shift+F ou menu Exibir; a escolha fica lembrada)"
+   "texto": "Conexão mais rápida: o Web Client do TeamViewer passa a carregar já na abertura do programa (escondido) e fica carregado; a espera antes do clique caiu de 2,5 s para 0,8 s nas conexões seguintes e a pausa entre conexões de 2,5 s para 1 s"
   }
  ]
 }

@@ -192,7 +192,7 @@ if (!app.requestSingleInstanceLock()) {
     if (wcId == null) { embutidor.principal(null); return; }
     const g = webContents.fromId(Number(wcId));
     if (g && !g.isDestroyed() && g.getType() === 'webview' && win && g.hostWebContents === win.webContents) {
-      embutidor.principal(g.id);
+      embutidor.principal(g.id); auto.esfriar();
       g.once('destroyed', () => { if (embutidor.principalId() === g.id) embutidor.principal(null); });
     }
   });
@@ -225,6 +225,18 @@ if (!app.requestSingleInstanceLock()) {
     return true;
   });
   app.on('before-quit', limparSenhaCopiada);
+  // As páginas do TeamViewer têm aviso de "sair desta página?" (beforeunload). Sem tratar o evento o Electron cancela o fechamento em silêncio:
+  // foi o que fez o programa levar 88 s para fechar na atualização 1.0.12 -> 1.0.13 (o atualizador teve de encerrar os processos à força).
+  app.on('web-contents-created', (e, wc) => { wc.on('will-prevent-unload', ev => { try { ev.preventDefault(); } catch (x) { /* */ } }); });
+  // Ao fechar o programa as sessões somem primeiro (o TeamViewer mostraria "A aba principal foi fechada!" em cada uma) e, se algo ainda
+  // prender o programa, ele sai por conta própria depois de 6 s (o backup é feito antes).
+  let saindo = false;
+  app.on('before-quit', () => {
+    try { embutidor.esconder(); } catch (x) { /* */ }
+    if (saindo) return; saindo = true;
+    const t = setTimeout(() => { try { dados.backup(false); } catch (x) { /* */ } try { app.exit(0); } catch (x) { /* */ } }, 6000);
+    try { t.unref(); } catch (x) { /* */ }
+  });
   ipcMain.handle('app:info', e => confiavel(e) ? { versao: app.getVersion(), pasta: app.getPath('userData'), empacotado: app.isPackaged } : null);
   ipcMain.handle('backup:agora', e => confiavel(e) ? dados.backup(true) : { ok: false });
   ipcMain.handle('pasta:abrir', e => { if (confiavel(e)) shell.openPath(app.getPath('userData')); return true; });

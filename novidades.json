@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.14",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "O programa deixava de fechar quando havia sessões abertas (levou 88 s na atualização e o TeamViewer mostrava “A aba principal foi fechada!”): as sessões agora somem primeiro, o aviso de “sair desta página?” do TeamViewer não trava mais o fechamento e o programa sai sozinho em 6 s se algo prender"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Conexão mais rápida: o Web Client do TeamViewer passa a carregar já na abertura do programa (escondido) e fica carregado; a espera antes do clique caiu de 2,5 s para 0,8 s nas conexões seguintes e a pausa entre conexões de 2,5 s para 1 s"
+    }
+   ]
+  },
+  {
    "versao": "1.0.13",
    "data": "10/12/2026",
    "itens": [
@@ -107,20 +121,6 @@
     {
      "tipo": "melhoria",
      "texto": "Quando o TeamViewer encerra uma sessão, a aba avisa “Sessão encerrada” e dá para reconectar."
-    }
-   ]
-  },
-  {
-   "versao": "1.0.6",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "melhoria",
-     "texto": "Conectar sozinho: ao abrir a aba, o programa preenche o ID no Web Client, clica em Conectar e digita a senha salva da conexão (uma vez só, e só no TeamViewer). Dá para desligar em Configurações; o botão “Tentar de novo” na faixa da sessão repete."
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado."
     }
    ]
   }

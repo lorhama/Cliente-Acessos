@@ -279,6 +279,7 @@ function iniciarAuto(s) {
 }
 // A aba principal do Web Client é UMA só para todas as conexões: o TeamViewer só mantém várias sessões ao mesmo tempo quando todas saem
 // da mesma aba principal (uma segunda aba principal derruba as sessões da primeira: "A aba principal foi fechada!").
+const IDADE_MAXIMA_PRINCIPAL = 30 * 60 * 1000;   // aba principal parada (sem sessões) há mais que isso: recarrega antes de conectar, para não pegar um login vencido
 function garantirPrincipal() {
   if (principal) return principal;
   const wv = document.createElement('webview');
@@ -286,23 +287,25 @@ function garantirPrincipal() {
   wv.setAttribute('partition', 'persist:teamviewer');   // mesmo login entre as aberturas do programa
   wv.setAttribute('allowpopups', '');
   wv.addEventListener('did-fail-load', e => { if (e.isMainFrame && e.errorCode !== -3) toast('Não foi possível carregar o Web Client (' + (e.errorDescription || 'erro') + '). Confira a internet.'); });
-  wv.addEventListener('render-process-gone', () => toast('A aba principal do TeamViewer parou de responder; as sessões abertas podem ter acabado. Use “Reconectar” em cada conexão.'));
+  wv.addEventListener('render-process-gone', () => { if (principal) principal.desde = 0; if (sessoes.size) toast('A aba principal do TeamViewer parou de responder; as sessões abertas podem ter acabado. Use “Reconectar” em cada conexão.'); });
   // o endereço precisa estar definido ANTES de entrar na tela: é nesse momento que o programa confere partição e endereço
   wv.setAttribute('src', urlOk(D.config.urlWebClient) ? D.config.urlWebClient : URL_PADRAO);
-  const p = principal = { wv, pronta: false };
+  const p = principal = { wv, pronta: false, desde: Date.now() };
   // quando a aba principal carrega, o programa fica sabendo qual é ela (as janelas que ela abrir, como as sessões remotas, vão para as abas)
   wv.addEventListener('dom-ready', () => {
     if (p.pronta || principal !== p) return;
-    try { api.registrarPrincipal(wv.getWebContentsId()); p.pronta = true; } catch (e) { return; /* tenta de novo no próximo carregamento */ }
+    try { api.registrarPrincipal(wv.getWebContentsId()); p.pronta = true; p.desde = Date.now(); } catch (e) { return; /* tenta de novo no próximo carregamento */ }
     sessoes.forEach(s => { if (s.pendente) { s.pendente = false; iniciarAuto(s); } });   // na ordem em que as abas foram abertas
   });
   $('stage').append(wv);
   return p;
 }
-function tirarPrincipalSeSobrou() {
-  if (sessoes.size || !principal) return;
-  try { principal.wv.remove(); } catch (e) { /* */ }
-  principal = null; api.registrarPrincipal(null);
+// A aba principal fica aberta (carregada) desde que o programa abre, mesmo sem sessões: a primeira conexão não espera o Web Client carregar.
+// Se ficou parada há muito tempo, recarrega antes da próxima conexão (só quando não há nenhuma sessão, porque recarregar derruba todas).
+function renovarPrincipalSeVelha() {
+  if (!principal || !principal.pronta || sessoes.size || Date.now() - principal.desde < IDADE_MAXIMA_PRINCIPAL) return;
+  principal.pronta = false;
+  try { principal.wv.reload(); } catch (e) { principal.pronta = true; }
 }
 function recarregarPrincipal() {
   if (!principal) return;
@@ -315,6 +318,7 @@ function recarregarPrincipal() {
 }
 function criarSessao(l, c) {
   const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, histId: '', inicio: Date.now(), estado: '', autoTxt: '', popups: 0, tevePopup: false, pendente: false };
+  renovarPrincipalSeVelha();
   const p = garantirPrincipal();
   const hist = { id: novoId(), lojaId: l.id, conId: c.id, apelido: c.apelido, inicio: new Date().toISOString(), fim: '' };
   D.historico.push(hist);
@@ -358,7 +362,6 @@ function fecharVarias(lista, pergunta) {
     if (abaDaLoja[s.lojaId] === s.conId) abaDaLoja[s.lojaId] = 'lista';
   });
   api.sessaoFechadas(lista.map(s => s.conId));   // fecha as sessões remotas embutidas e tira as conexões da fila
-  tirarPrincipalSeSobrou();                      // a última sessão fechada: a aba principal também sai
   persistir(); render();
   return lista.length;
 }
@@ -557,6 +560,7 @@ window.addEventListener('beforeunload', () => {
   api.configSessaoEmAba(D.config.sessaoEmAba !== false);
   api.configAuto(D.config.conexaoAuto !== false);
   if (D.config.modoFoco === true) { document.body.classList.add('foco'); api.modoFoco(true); }
+  garantirPrincipal();                     // aquece o Web Client já na abertura (escondido): a primeira conexão não espera ele carregar
   // andamento da conexão automática (fila, ID, senha...); mudou o que a aba mostra? redesenha
   api.aoAuto((conId, estado, texto) => {
     const s = sessoes.get(conId); if (!s || s.estado === 'encerrada') return;

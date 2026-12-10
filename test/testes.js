@@ -179,6 +179,12 @@ t('backups: guarda só os 14 mais recentes', () => {
 
 console.log('projeto');
 const pkg = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8'));
+t('fechamento do programa: ignora o aviso "sair desta página?" do TeamViewer, esconde as sessões primeiro e tem saída de emergência', () => {
+  const m = fs.readFileSync(path.join(RAIZ, 'main.js'), 'utf8');
+  assert(/web-contents-created[\s\S]{0,200}will-prevent-unload[\s\S]{0,80}preventDefault/.test(m), 'will-prevent-unload tratado em todos os webContents');
+  assert(/before-quit[\s\S]{0,120}embutidor\.esconder\(\)/.test(m), 'sessões escondidas antes de fechar');
+  assert(/app\.exit\(0\)/.test(m), 'saída de emergência');
+});
 t('arquivos do instalador (build.files) existem', () => {
   for (const p of pkg.build.files) {
     const alvo = path.join(RAIZ, p.replace(/\/\*\*$/, ''));
@@ -392,6 +398,29 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     assert.strictEqual(c.a.ativa(), 'B'); assert(c.avisos.includes('B:procurando'));
     await c.passo(); assert(c.codigos.some(x => x.conId === 'B'));
   });
+  t('espera antes do clique: inteira só na primeira conexão da aba principal; curta nas seguintes; inteira de novo depois de esfriar', async () => {
+    const c = multi();
+    ['A', 'B', 'C'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    const espera = id => (c.codigos.filter(x => x.conId === id && x.cfg.digitarId)[0] || {}).cfg;
+    for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(espera('A').espera, ac.ESPERA_ANTES_CLIQUE, 'a primeira conexão da página recém-carregada espera o tempo inteiro');
+    c.sessoes.add('A'); await c.passo(100); await c.passo(ac.PAUSA_ENTRE + 100);
+    for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(espera('B').espera, ac.ESPERA_ANTES_CLIQUE_QUENTE, 'a segunda, com a página já "assentada", espera pouco');
+    assert(ac.ESPERA_ANTES_CLIQUE_QUENTE < ac.ESPERA_ANTES_CLIQUE && ac.PAUSA_ENTRE <= 1000, 'as esperas próprias ficaram curtas');
+    c.sessoes.add('B'); await c.passo(100); c.a.esfriar(); await c.passo(ac.PAUSA_ENTRE + 100);   // a aba principal recarregou antes da vez de C
+    for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(espera('C').espera, ac.ESPERA_ANTES_CLIQUE, 'se a aba principal recarregou, volta a esperar o tempo inteiro');
+  });
+  t('a aba principal só fica "quente" por um tempo depois da última sessão aberta', async () => {
+    const c = multi();
+    c.a.iniciar('A', { tvid: TVID, senha: SENHA });
+    for (let i = 0; i < 4; i++) await c.passo();
+    c.sessoes.add('A'); await c.passo(100);
+    c.t += ac.TEMPO_QUENTE + 1000;
+    c.a.iniciar('B', { tvid: TVID, senha: SENHA }); for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(c.codigos.filter(x => x.conId === 'B' && x.cfg.digitarId)[0].cfg.espera, ac.ESPERA_ANTES_CLIQUE, 'passou o tempo: espera inteira');
+  });
   t('se a janela da sessão nunca abrir, a fila não trava: passa para a próxima depois de uma espera', async () => {
     const c = multi();
     ['A', 'B'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
@@ -531,6 +560,15 @@ console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
     e.novoPopup('A', { webContents: new WC() }); e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
     e.modal(true); assert.strictEqual(filhos[0].visivel, false);
     e.modal(false); assert.strictEqual(filhos[0].visivel, true);
+  });
+  t('o programa vai fechar: as sessões somem na hora e não voltam (o TeamViewer não chega a mostrar "A aba principal foi fechada!")', () => {
+    const { e, filhos } = novo();
+    e.novoPopup('A', { webContents: new WC() }); e.novoPopup('B', { webContents: new WC() });
+    e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [true, false]);
+    e.esconder(); assert.deepStrictEqual(filhos.map(v => v.visivel), [false, false]);
+    e.palco({ conId: 'B', x: 0, y: 0, w: 900, h: 500 }); e.modal(false); e.ajustar();
+    assert.deepStrictEqual(filhos.map(v => v.visivel), [false, false], 'nada reaparece depois');
   });
   t('mais de uma janela na mesma aba: só a última aparece; quando ela fecha, a anterior volta', () => {
     const { e, filhos } = novo();

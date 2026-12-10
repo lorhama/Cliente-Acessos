@@ -23,8 +23,10 @@ const PRAZO = 120000;             // ms que o programa insiste (renova quando a 
 const PRAZO_MAXIMO = 600000;      // teto de espera total (ex.: a pessoa demorando para entrar na conta)
 const ESPERA_SEM_SENHA = 90000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído (medido no Windows dela: o TeamViewer leva de 20 a 30 s)
 const ESPERA_JANELA = 25000;      // depois de terminar, quanto esperar a janela da sessão aparecer antes de passar para a próxima conexão
-const PAUSA_ENTRE = 2500;         // folga entre uma conexão e a próxima
+const PAUSA_ENTRE = 1000;         // folga entre uma conexão e a próxima (era 2,5 s até a 1.0.13)
 const ESPERA_ANTES_CLIQUE = 2500; // depois de preencher o ID, quanto esperar antes de clicar em Conectar (o Web Client valida o ID e a página recém-carregada ainda "assenta")
+const ESPERA_ANTES_CLIQUE_QUENTE = 800;   // o mesmo, quando a aba principal já abriu uma sessão há pouco (a página já está "assentada"): só a primeira conexão espera 2,5 s
+const TEMPO_QUENTE = 10 * 60 * 1000;     // por quanto tempo a aba principal conta como "quente" depois de abrir uma sessão
 const ESPERA_ABRIR = 20000;       // depois do clique em Conectar, quanto esperar a janela da sessão aparecer; se não aparecer, clica de novo
 const MAX_RECLIQUES = 2;          // quantas vezes tenta de novo (com clique de verdade) quando o Conectar não abriu a sessão
 
@@ -225,6 +227,7 @@ function criar({ contextos, temSessao = () => true, executar, digitar, clicar = 
   const fila = [];         // conIds esperando a vez, na ordem
   let ativa = null;        // conexão que está usando a aba principal agora
   let naoAntes = 0;        // a próxima conexão só começa depois deste instante
+  let quenteAte = 0;       // até quando a aba principal conta como "quente" (uma conexão abriu sessão há pouco): a espera antes do clique é curta
   let seq = 0;
   let timer = null;
   const registrar = t => { try { if (log) log(t); } catch (e) { /* */ } };
@@ -253,6 +256,7 @@ function criar({ contextos, temSessao = () => true, executar, digitar, clicar = 
     if (ativa) {
       const st = est.get(ativa);
       if (st && (!st.fim || !liberada(ativa, st))) return;
+      if (st && st.resultado === 'ok' && temSessao(ativa)) quenteAte = agora() + TEMPO_QUENTE;
       ativa = null; naoAntes = agora() + PAUSA_ENTRE;
     }
     if (agora() < naoAntes) return;
@@ -306,7 +310,7 @@ function criar({ contextos, temSessao = () => true, executar, digitar, clicar = 
         let url = ''; try { url = ctx.getURL(); } catch (e) { continue; }
         if (!/^https:/i.test(url) || !HOSTS_OK.test(hostDe(url))) continue;
         if (caminho(ctx) === '/Connect') st.viuJanela = true;
-        const cfg = { run: st.run, id: st.tvid, digitarId: !st.conectou, confiavel: st.tentativas > 0 && !!clicar, espera: ESPERA_ANTES_CLIQUE, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
+        const cfg = { run: st.run, id: st.tvid, digitarId: !st.conectou, confiavel: st.tentativas > 0 && !!clicar, espera: (agora() < quenteAte && !st.tentativas) ? ESPERA_ANTES_CLIQUE_QUENTE : ESPERA_ANTES_CLIQUE, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
         let r; try { r = JSON.parse(await executar(ctx, codigoPasso(cfg))); } catch (e) { continue; }   // a página pode estar trocando de tela
         if (!r || !r.e) continue;
         if (r.diag) registrar(conId.slice(0, 8) + ' sem campo de ID; estrutura da página: ' + JSON.stringify(r.diag));
@@ -366,7 +370,9 @@ function criar({ contextos, temSessao = () => true, executar, digitar, clicar = 
     parar(conId) { pararLista([conId]); },
     // retira várias de uma vez SEM passar a vez para outra da lista que também está saindo (fechar todas)
     pararVarias(ids) { pararLista(ids); },
-    pararTodas() { est.clear(); fila.length = 0; ativa = null; naoAntes = 0; desligar(); },
+    pararTodas() { est.clear(); fila.length = 0; ativa = null; naoAntes = 0; quenteAte = 0; desligar(); },
+    // a aba principal carregou de novo: a primeira conexão volta a esperar o tempo inteiro antes do clique
+    esfriar() { quenteAte = 0; },
     // conexão que está usando a aba principal agora (dona da próxima janela de sessão)
     ativa: () => ativa,
     estado(conId) { const st = est.get(conId); return st ? { fim: st.fim, conectou: st.conectou, logons: st.logons } : null; },
@@ -375,4 +381,4 @@ function criar({ contextos, temSessao = () => true, executar, digitar, clicar = 
   };
 }
 
-module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA, ESPERA_JANELA, PAUSA_ENTRE, ESPERA_ANTES_CLIQUE, ESPERA_ABRIR, MAX_RECLIQUES };
+module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA, ESPERA_JANELA, PAUSA_ENTRE, ESPERA_ANTES_CLIQUE, ESPERA_ANTES_CLIQUE_QUENTE, TEMPO_QUENTE, ESPERA_ABRIR, MAX_RECLIQUES };
