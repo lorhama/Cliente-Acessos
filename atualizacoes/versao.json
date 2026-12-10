@@ -1,22 +1,18 @@
 {
- "versao": "1.0.8",
+ "versao": "1.0.9",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.8.zip",
- "sha256": "312ffd3b38614d29245d248f5cf73225a2a200ad7d0e52edd0caca538d2b2f0f",
- "tamanho": 76684,
- "assinatura": "jz9Ks7CvqAyp2k8DqjXplUtX6TYNW7/4zuslE8VxV21V0stv4iXw/UxyZ/MJFjRoFi7Svpk9F7XkAiXe4R1rBA==",
+ "arquivo": "atualizacao-1.0.9.zip",
+ "sha256": "8a4ff9a15a419aefe682d6e4c84e5a203ea96fc6f28c23ea3dea36b98c9e1a51",
+ "tamanho": 77466,
+ "assinatura": "Ccg9ZYDwswYp5i1N6h9XLkl2k1zFsTci1q91UxAaSGPbs/W4aCeA8+ojT93/+YleQHmrdnUfzHP5GGCTinKfBA==",
  "notas": [
   {
-   "tipo": "correcao",
-   "texto": "O TeamViewer leva de 20 a 30 segundos para pedir a senha depois do Conectar; o programa desistia aos 30 s. Agora espera até 90 s e a faixa avisa que a demora é normal."
-  },
-  {
-   "tipo": "correcao",
-   "texto": "A aba principal do TeamViewer não é mais escondida de verdade quando você está em outra aba (o Web Client pausava e às vezes não carregava o campo de ID)."
+   "tipo": "melhoria",
+   "texto": "Botão “Fechar todas” na tela de cada loja: encerra de uma vez todas as sessões da loja, as abertas e as que esperam na fila, com uma pergunta só."
   },
   {
    "tipo": "melhoria",
-   "texto": "Registro de diagnóstico mostra em qual página do TeamViewer o Conectar e a senha foram enviados (sem ID nem senha)."
+   "texto": "Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas."
   }
  ]
 }

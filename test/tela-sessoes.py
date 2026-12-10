@@ -12,18 +12,21 @@ dados = {'versaoDados': 1, 'lojas': [{'id': 'L1', 'codigo': '33694', 'nome': 'SA
                {'id': 'c2', 'apelido': 'MATRIZ', 'tvid': '230851532', 'obs': '', 'senha': ''},
                {'id': 'c3', 'apelido': 'FILIAL', 'tvid': '798854303', 'obs': '', 'senha': '#tvtrier!'}]}],
   'historico': [], 'config': {'urlWebClient': 'https://web.teamviewer.com/', 'senhaPadrao': '#tvtrier!', 'sessaoEmAba': True, 'conexaoAuto': True}, 'ui': {'sel': 'L1', 'filtro': 'todas'}}
+dados2 = json.loads(json.dumps(dados))
+dados2['lojas'].append({'id': 'L2', 'codigo': '33773', 'nome': 'CHUI', 'servico': 'Suporte', 'status': 'em-andamento', 'criadoEm': '',
+  'conexoes': [{'id': 'd1', 'apelido': 'CAIXA', 'tvid': '905291040', 'obs': '', 'senha': '#tvtrier!'}]})
 INIT = """
 window.__ch=[]; window.__auto=null; window.__pop=null;
 const reg=(n)=>(...a)=>{window.__ch.push([n,...a]);return true};
 Object.defineProperty(window,'acessosApi',{configurable:false,writable:false,value:{
- carregar: async()=>(%s), salvar: async d=>({ok:true}), salvarSync:d=>({ok:true}), copiar: async t=>true, copiarSenha: async t=>true, sairContaTV: async()=>true,
+ carregar: async()=>(__DADOS__), salvar: async d=>({ok:true}), salvarSync:d=>({ok:true}), copiar: async t=>true, copiarSenha: async t=>true, sairContaTV: async()=>true,
  info: async()=>({versao:'1.0.7',pasta:'C:/x',empacotado:true}), backupAgora: async()=>({ok:true}), abrirPasta: async()=>true,
  novidades: async()=>[], updSituacao: async()=>null, updVerificar: async()=>({ok:true}), updAplicar: async()=>({ok:true}), updStatus: async()=>null, aoMenu: ()=>{},
- registrarPrincipal: reg('principal'), palco: reg('palco'), modal: reg('modal'), sessaoFechada: reg('fechada'), configSessaoEmAba: reg('config'),
+ registrarPrincipal: reg('principal'), palco: reg('palco'), modal: reg('modal'), sessaoFechada: reg('fechada'), sessaoFechadas: reg('fechadas'), configSessaoEmAba: reg('config'),
  autoConectar: reg('auto'), configAuto: reg('configAuto'), aoAuto: cb=>{window.__auto=cb}, aoPopups: cb=>{window.__pop=cb} }});
 HTMLUnknownElement.prototype.getWebContentsId = function(){ return 42 };
 HTMLUnknownElement.prototype.reload = function(){ window.__ch.push(['reload']) };
-""" % json.dumps(dados)
+"""
 falhas = []
 
 
@@ -35,11 +38,11 @@ def conferir(nome, cond, extra=''):
 with sync_playwright() as p:
     b = p.chromium.launch()
 
-    def nova():
-        pg = b.new_page(viewport={'width': 1400, 'height': 860}); pg.erros = []
+    def nova(d=None, aceitar=True):
+        pg = b.new_page(viewport={'width': 1400, 'height': 860}); pg.erros = []; pg.dialogos = []
         pg.on('pageerror', lambda e: pg.erros.append(str(e))); pg.on('console', lambda m: pg.erros.append(m.text) if m.type == 'error' else None)
-        pg.on('dialog', lambda d: d.accept())
-        pg.add_init_script(INIT); pg.goto('file://' + RAIZ); pg.wait_for_selector('.card'); pg.wait_for_timeout(250)
+        pg.on('dialog', lambda dl: (pg.dialogos.append(dl.message), dl.accept() if aceitar else dl.dismiss()))
+        pg.add_init_script(INIT.replace('__DADOS__', json.dumps(d or dados))); pg.goto('file://' + RAIZ); pg.wait_for_selector('.card'); pg.wait_for_timeout(250)
         pg.ch = lambda: pg.evaluate('window.__ch')
         pg.autos = lambda: [c[1] for c in pg.ch() if c[0] == 'auto']
         pg.n_principal = lambda: pg.locator('webview.principal').count()
@@ -96,7 +99,7 @@ with sync_playwright() as p:
 
     print('Fechar sessões')
     pg.click('#faixa button:has-text("Fechar sessão")'); pg.wait_for_timeout(150)
-    conferir('fechar uma sessão avisa o programa e mantém a aba principal (as outras ainda precisam dela)', ['fechada', 'c1', True] in pg.ch() and pg.n_principal() == 1)
+    conferir('fechar uma sessão avisa o programa e mantém a aba principal (as outras ainda precisam dela)', ['fechadas', ['c1']] in pg.ch() and pg.n_principal() == 1)
     for nome, cid in (('MATRIZ', 'c2'), ('FILIAL', 'c3')):
         pg.click('#abas .aba:has-text("' + nome + '")'); pg.wait_for_timeout(100); pg.click('#faixa button:has-text("Fechar sessão")'); pg.wait_for_timeout(120)
     conferir('fechada a última sessão, a aba principal também sai', pg.n_principal() == 0 and ['principal', None] in pg.ch(), pg.ch()[-3:])
@@ -124,6 +127,52 @@ with sync_playwright() as p:
     conferir('recarregar encerra todas as sessões (c1, c2, c3) e recarrega a aba principal uma vez', sorted(c[1] for c in fech) == ['c1', 'c2', 'c3'] and [c for c in pg.ch() if c[0] == 'reload'] == [['reload']], pg.ch())
     n = len(pg.autos()); pronta(pg)
     conferir('depois que a página carrega as conexões entram na fila de novo, em ordem', pg.autos()[n:] == ['c1', 'c2', 'c3'], pg.autos())
+    pg.close()
+
+    print('Fechar todas de uma vez (botão da loja)')
+    pg = nova()
+    conferir('sem sessões o botão "Fechar todas" fica desabilitado', pg.locator('.toolbar button:has-text("Fechar todas")').is_disabled())
+    pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(200); pronta(pg)
+    pg.auto('c1', 'ok', ''); pg.pop('c1', 1); pg.auto('c2', 'fila', 'Na fila (1ª)'); pg.auto('c3', 'fila', 'Na fila (2ª)')
+    pg.click('#abas .aba:has-text("Conexões")'); pg.wait_for_timeout(100)
+    conferir('o botão mostra quantas sessões a loja tem (abertas e na fila)', pg.locator('.toolbar button:has-text("Fechar todas (3)")').count() == 1, pg.inner_text('.toolbar'))
+    pg.screenshot(path='/tmp/tela_fechar_todas.png')
+    pg.click('.toolbar button:has-text("Fechar todas")'); pg.wait_for_timeout(200)
+    conferir('uma pergunta só, citando as 3 sessões', len(pg.dialogos) == 1 and '3 sessões' in pg.dialogos[0] and '33694' in pg.dialogos[0], pg.dialogos)
+    conferir('o programa recebe UM aviso com as três conexões (para a fila inteira de uma vez)', [c for c in pg.ch() if c[0] == 'fechadas'] == [['fechadas', ['c1', 'c2', 'c3']]], pg.ch())
+    conferir('as abas de sessão e a aba "TeamViewer principal" saem; o Web Client principal é removido', pg.locator('#abas .aba').count() == 2 and pg.n_principal() == 0 and ['principal', None] in pg.ch(), pg.locator('#abas .aba').all_inner_texts())
+    conferir('o botão volta a ficar desabilitado e "Conectar todos" liberado', pg.locator('.toolbar button:has-text("Fechar todas")').is_disabled() and not pg.locator('button:has-text("Conectar todos")').is_disabled())
+    conferir('aviso na tela', '3 sessões fechadas' in pg.inner_text('#toast'), pg.inner_text('#toast'))
+    conferir('o histórico registra o fim de cada atendimento', pg.evaluate("1") and 'em andamento' not in (pg.click('#abas .aba:has-text("Histórico")') or pg.inner_text('#viewHist')), pg.inner_text('#viewHist'))
+    conferir('sem erro de JavaScript', not pg.erros, pg.erros)
+    pg.close()
+
+    print('Fechar todas: responder "Cancelar" não fecha nada')
+    pg = nova(aceitar=False)
+    pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(200); pronta(pg)
+    pg.click('#abas .aba:has-text("Conexões")'); pg.click('.toolbar button:has-text("Fechar todas")'); pg.wait_for_timeout(150)
+    conferir('nada é fechado e nada é enviado ao programa', len(pg.dialogos) == 1 and not [c for c in pg.ch() if c[0] in ('fechada', 'fechadas')] and pg.n_principal() == 1 and pg.locator('#abas .aba').count() == 6, pg.ch())
+    pg.close()
+
+    print('Fechar todas: duas lojas (o botão da loja só fecha as dela; o da aba principal fecha tudo)')
+    pg = nova(dados2)
+    pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(150)
+    pg.click('#lista .item:has-text("33773")'); pg.wait_for_timeout(100)
+    pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(150); pronta(pg)
+    pg.auto('c1', 'ok', ''); pg.pop('c1', 1); pg.auto('d1', 'fila', 'Na fila')
+    pg.click('#lista .item:has-text("33694")'); pg.wait_for_timeout(100)
+    pg.click('#abas .aba:has-text("Conexões")'); pg.wait_for_timeout(100)
+    pg.click('.toolbar button:has-text("Fechar todas")'); pg.wait_for_timeout(200)
+    conferir('fechar da loja 33694 encerra só c1, c2, c3', [c for c in pg.ch() if c[0] == 'fechadas'] == [['fechadas', ['c1', 'c2', 'c3']]], pg.ch())
+    conferir('a sessão da outra loja continua e a aba principal fica (ela ainda precisa dela)', pg.n_principal() == 1 and not [c for c in pg.ch() if c[0] == 'principal' and c[1] is None] and '1 ●' in pg.inner_text('#lista .item:has-text("33773")'), pg.inner_text('#lista'))
+    pg.click('#lista .item:has-text("33773")'); pg.wait_for_timeout(100)
+    pg.click('#abas .aba:has-text("TeamViewer principal")'); pg.wait_for_timeout(100)
+    pg.screenshot(path='/tmp/tela_principal_fechar.png')
+    conferir('na aba principal há o botão "Fechar todas as sessões"', pg.locator('#faixa button:has-text("Fechar todas as sessões")').count() == 1)
+    pg.dialogos.clear()
+    pg.click('#faixa button:has-text("Fechar todas as sessões")'); pg.wait_for_timeout(200)
+    conferir('uma sessão só: a pergunta fala dela, o aviso leva d1 e a aba principal sai', len(pg.dialogos) == 1 and [c for c in pg.ch() if c[0] == 'fechadas'][-1] == ['fechadas', ['d1']] and pg.n_principal() == 0 and ['principal', None] in pg.ch(), (pg.dialogos, pg.ch()[-3:]))
+    conferir('sem erro de JavaScript', not pg.erros, pg.erros)
     pg.close()
     b.close()
 

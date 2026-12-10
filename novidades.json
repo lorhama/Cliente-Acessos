@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.9",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "melhoria",
+     "texto": "Botão “Fechar todas” na tela de cada loja: encerra de uma vez todas as sessões da loja, as abertas e as que esperam na fila, com uma pergunta só."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas."
+    }
+   ]
+  },
+  {
    "versao": "1.0.8",
    "data": "09/12/2026",
    "itens": [
@@ -107,16 +121,6 @@
     {
      "tipo": "melhoria",
      "texto": "Botão “Copiar senha” no cartão e na faixa da sessão (a senha sai da área de transferência em 1 minuto)"
-    }
-   ]
-  },
-  {
-   "versao": "1.0.1",
-   "data": "17/11/2026",
-   "itens": [
-    {
-     "tipo": "correcao",
-     "texto": "Corrigido: a tela não carregava e o botão “+ Nova loja” não respondia no programa instalado"
     }
    ]
   }

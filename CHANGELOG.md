@@ -1,5 +1,9 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.9 — 09/12/2026
+- Melhoria: Botão “Fechar todas” na tela de cada loja: encerra de uma vez todas as sessões da loja, as abertas e as que esperam na fila, com uma pergunta só.
+- Melhoria: Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas.
+
 ## 1.0.8 — 09/12/2026
 - Correção: O TeamViewer leva de 20 a 30 segundos para pedir a senha depois do Conectar; o programa desistia aos 30 s. Agora espera até 90 s e a faixa avisa que a demora é normal.
 - Correção: A aba principal do TeamViewer não é mais escondida de verdade quando você está em outra aba (o Web Client pausava e às vezes não carregava o campo de ID).

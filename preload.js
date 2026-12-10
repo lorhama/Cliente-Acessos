@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('acessosApi', {
   palco: p => ipcRenderer.send('sessao:palco', p),
   modal: aberto => ipcRenderer.send('sessao:modal', !!aberto),
   sessaoFechada: (conId, tudo) => ipcRenderer.send('sessao:fechada', conId, !!tudo),
+  sessaoFechadas: ids => ipcRenderer.send('sessao:fechadas', Array.isArray(ids) ? ids.slice(0, 200).map(x => String(x)) : []),
   configSessaoEmAba: b => ipcRenderer.send('config:sessao-em-aba', !!b),
   // conexão automática (ver autoconectar.js)
   autoConectar: (conId, tvid, senha) => ipcRenderer.send('sessao:auto', conId, tvid, senha),

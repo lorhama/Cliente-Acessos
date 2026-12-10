@@ -127,6 +127,7 @@ function renderFaixa() {
     f.hidden = false;
     f.append(h('span', null, h('b', null, 'Aba principal do TeamViewer.'), ' Ela mantém todas as sessões abertas: se for recarregada, todas acabam.'),
       h('span', { class: 'espaco' }),
+      h('button', { class: 'btn danger', type: 'button', onclick: fecharTodasAsSessoes, title: 'Encerra as sessões de todas as lojas' }, 'Fechar todas as sessões'),
       h('button', { class: 'btn danger', type: 'button', onclick: recarregarPrincipal }, 'Recarregar'));
     return;
   }
@@ -162,7 +163,9 @@ function renderViews() {
     const abertas = abertasDaLoja(l.id).length;
     v.append(h('div', { class: 'toolbar' },
       h('button', { class: 'btn primary', type: 'button', onclick: () => abrirCon(null) }, '+ Novo TeamViewer'),
-      h('button', { class: 'btn', type: 'button', disabled: !l.conexoes.length || abertas === l.conexoes.length, onclick: () => conectarTodos(l) }, 'Conectar todos')));
+      h('button', { class: 'btn', type: 'button', disabled: !l.conexoes.length || abertas === l.conexoes.length, onclick: () => conectarTodos(l) }, 'Conectar todos'),
+      h('button', { class: 'btn danger', type: 'button', disabled: !abertas, title: 'Encerra todas as sessões desta loja, as abertas e as que esperam na fila', onclick: () => fecharTodasDaLoja(l) },
+        abertas > 1 ? 'Fechar todas (' + abertas + ')' : 'Fechar todas')));
     const cards = h('div', { class: 'cards' });
     if (!l.conexoes.length) cards.append(h('div', { class: 'vazio' }, h('h3', null, 'Nenhum TeamViewer nesta loja'), h('div', null, 'Adicione o ID de cada computador que você atende (caixa, servidor, retaguarda…).')));
     l.conexoes.forEach(c => {
@@ -329,13 +332,38 @@ function conectarTodos(l) {
 }
 function fecharSessao(conId, perguntar) {
   const s = sessoes.get(conId); if (!s) return;
-  if (perguntar && !confirm('Fechar a sessão “' + s.apelido + '”? A conexão com o computador do cliente será encerrada.')) return;
-  const hh = D.historico.find(x => x.id === s.histId); if (hh) hh.fim = new Date().toISOString();
-  api.sessaoFechada(conId, true);   // fecha a sessão remota embutida dessa aba e tira a conexão da fila
-  sessoes.delete(conId);
-  tirarPrincipalSeSobrou();         // a última sessão fechada: a aba principal também sai
-  if (abaDaLoja[s.lojaId] === conId) abaDaLoja[s.lojaId] = 'lista';
+  fecharVarias([s], perguntar ? 'Fechar a sessão “' + s.apelido + '”? A conexão com o computador do cliente será encerrada.' : '');
+}
+// Fecha de uma vez as sessões da lista (as abertas e as que ainda esperam na fila): uma pergunta só e o programa para a fila inteira de uma vez,
+// para a conexão seguinte não começar a conectar no meio do fechamento. Devolve quantas fechou.
+function fecharVarias(lista, pergunta) {
+  lista = lista.filter(s => sessoes.get(s.conId) === s);
+  if (!lista.length) return 0;
+  if (pergunta && !confirm(pergunta)) return 0;
+  const fim = new Date().toISOString();
+  lista.forEach(s => {
+    const hh = D.historico.find(x => x.id === s.histId); if (hh) hh.fim = fim;
+    sessoes.delete(s.conId);
+    if (abaDaLoja[s.lojaId] === s.conId) abaDaLoja[s.lojaId] = 'lista';
+  });
+  api.sessaoFechadas(lista.map(s => s.conId));   // fecha as sessões remotas embutidas e tira as conexões da fila
+  tirarPrincipalSeSobrou();                      // a última sessão fechada: a aba principal também sai
   persistir(); render();
+  return lista.length;
+}
+function fecharTodasDaLoja(l) {
+  const ab = abertasDaLoja(l.id); if (!ab.length) return;
+  const n = fecharVarias(ab, ab.length === 1
+    ? 'Fechar a sessão “' + ab[0].apelido + '”? A conexão com o computador do cliente será encerrada.'
+    : 'Fechar as ' + ab.length + ' sessões da loja ' + l.codigo + '? As conexões com os computadores dos clientes serão encerradas.');
+  if (n) toast(n + (n === 1 ? ' sessão fechada.' : ' sessões fechadas.'));
+}
+function fecharTodasAsSessoes() {
+  const todas = [...sessoes.values()]; if (!todas.length) return;
+  const n = fecharVarias(todas, todas.length === 1
+    ? 'Fechar a sessão aberta? A conexão com o computador do cliente será encerrada.'
+    : 'Fechar TODAS as ' + todas.length + ' sessões abertas (de todas as lojas)? As conexões com os computadores dos clientes serão encerradas.');
+  if (n) toast(n + (n === 1 ? ' sessão fechada.' : ' sessões fechadas.'));
 }
 // Conecta de novo só esta conexão: encerra a sessão dela (se houver) e volta para a fila. As outras sessões continuam como estão.
 function reconectar(s) {
@@ -367,7 +395,7 @@ $('formLoja').addEventListener('submit', e => {
 function excluirLoja(l) {
   const ab = abertasDaLoja(l.id).length;
   if (!confirm('Excluir a loja ' + l.codigo + ' com ' + l.conexoes.length + ' conexão(ões) e o histórico dela?' + (ab ? '\n\n' + ab + ' sessão(ões) aberta(s) será(ão) encerrada(s).' : '') + '\n\nIsso não pode ser desfeito (só pelos backups).')) return;
-  abertasDaLoja(l.id).forEach(s => fecharSessao(s.conId, false));
+  fecharVarias(abertasDaLoja(l.id), '');
   D.lojas = D.lojas.filter(x => x.id !== l.id);
   D.historico = D.historico.filter(x => x.lojaId !== l.id);
   delete abaDaLoja[l.id];

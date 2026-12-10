@@ -146,6 +146,13 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('sessao:palco', (e, p) => { if (confiavel(e)) embutidor.palco(p); });
   ipcMain.on('sessao:modal', (e, aberto) => { if (confiavel(e)) embutidor.modal(aberto); });
   ipcMain.on('sessao:fechada', (e, conId, tudo) => { if (confiavel(e)) { embutidor.fechar(conId, !!tudo); auto.parar(String(conId || '').slice(0, 40)); } });
+  // várias sessões de uma vez ("Fechar todas"): a fila para inteira antes de fechar as janelas, para nenhuma conexão começar no meio
+  ipcMain.on('sessao:fechadas', (e, ids) => {
+    if (!confiavel(e) || !Array.isArray(ids)) return;
+    const lista = ids.slice(0, 200).map(x => String(x || '').slice(0, 40)).filter(Boolean);
+    auto.pararVarias(lista);
+    lista.forEach(id => embutidor.fechar(id, true));
+  });
   ipcMain.on('sessao:auto', (e, conId, tvid, senha) => { if (confiavel(e) && autoLigado) auto.iniciar(conId, { tvid, senha }); });
   ipcMain.on('config:auto', (e, b) => { if (!confiavel(e)) return; autoLigado = !!b; if (!autoLigado) auto.pararTodas(); });
   ipcMain.on('config:sessao-em-aba', (e, b) => { if (confiavel(e)) sessaoEmAba = !!b; });

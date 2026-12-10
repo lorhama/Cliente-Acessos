@@ -377,6 +377,21 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     assert.strictEqual(rodadaA.id, '111111111');
     c.a.iniciar('A', { tvid: '111111111', senha: 'a' }); assert.strictEqual(c.a.posicao('A'), 1, 'quem volta entra no fim da fila');
   });
+  t('fechar todas: a fila inteira sai de uma vez, sem passar a vez para quem também está saindo', async () => {
+    const c = multi();
+    ['A', 'B', 'C', 'D'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    await c.passo();
+    const antes = c.avisos.length;
+    c.a.pararVarias(['A', 'B', 'C', 'D']);
+    assert.strictEqual(c.a.ativa(), null); ['A', 'B', 'C', 'D'].forEach(x => { assert.strictEqual(c.a.estado(x), null); assert.strictEqual(c.a.posicao(x), 0); });
+    assert(!c.avisos.slice(antes).some(x => /:procurando$/.test(x)), 'nenhuma conexão pode começar durante o fechamento: ' + c.avisos.slice(antes));
+    const n = c.codigos.length; await c.passo(10000); await c.passo(10000);
+    assert.strictEqual(c.codigos.length, n, 'nada roda na aba principal depois de fechar tudo');
+    // fechar só parte: quem sobra assume a vez (as lojas que continuam abertas não ficam paradas)
+    ['A', 'B', 'C'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    c.a.pararVarias(['A', 'B']); assert.strictEqual(c.a.ativa(), 'C'); assert.strictEqual(c.a.posicao('C'), 0);
+    c.a.pararVarias([]); c.a.pararVarias(['nao-existe']); assert.strictEqual(c.a.ativa(), 'C', 'lista vazia ou desconhecida não mexe em nada');
+  });
   t('nunca duas conexões rodam ao mesmo tempo e nenhuma senha vai para o registro', async () => {
     const c = multi({ janela: () => true });
     ['A', 'B', 'C'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));

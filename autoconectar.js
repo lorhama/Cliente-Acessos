@@ -229,6 +229,10 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
     registrar(prox.slice(0, 8) + ' vez da conexão');
     dizer(prox, st, 'procurando'); anunciarFila();
   }
+  function pararLista(ids) {
+    ids.forEach(retirar); anunciarFila(); avancar();
+    if (!ativa && !fila.length) desligar();
+  }
   function terminar(conId, st, estado) {
     st.fim = true; st.tFim = agora(); st.resultado = estado;
     dizer(conId, st, estado); registrar(conId.slice(0, 8) + ' fim: ' + estado);
@@ -304,7 +308,9 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
     },
     // a página carregou de novo (ex.: depois do login): dá mais tempo à conexão da vez
     renovar(conId) { const st = est.get(conId); if (st && conId === ativa && !st.fim) st.prazo = Math.min(Math.max(st.prazo, agora() + PRAZO), st.limite); },
-    parar(conId) { retirar(conId); anunciarFila(); avancar(); if (!ativa && !fila.length) desligar(); },
+    parar(conId) { pararLista([conId]); },
+    // retira várias de uma vez SEM passar a vez para outra da lista que também está saindo (fechar todas)
+    pararVarias(ids) { pararLista(ids); },
     pararTodas() { est.clear(); fila.length = 0; ativa = null; naoAntes = 0; desligar(); },
     // conexão que está usando a aba principal agora (dona da próxima janela de sessão)
     ativa: () => ativa,
