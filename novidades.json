@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.12",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Aviso \"A aba principal foi fechada!\" nas sessões: a aba principal do TeamViewer e as janelas das sessões deixam de entrar em economia de energia do navegador (suspeita de causa: o sinal de vida da aba principal atrasava quando ela ficava fora de vista)."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "O registro (conexao-automatica.log) passa a mostrar se a aba principal ou uma janela de sessão navegou, travou ou fechou, e um sinal de vida a cada 20 s (só visível/oculta e foco), para achar a causa se o aviso voltar."
+    }
+   ]
+  },
+  {
    "versao": "1.0.11",
    "data": "10/12/2026",
    "itens": [
@@ -107,20 +121,6 @@
     {
      "tipo": "correcao",
      "texto": "A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo."
-    }
-   ]
-  },
-  {
-   "versao": "1.0.4",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "melhoria",
-     "texto": "O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa"
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)"
     }
    ]
   }

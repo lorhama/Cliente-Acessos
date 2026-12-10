@@ -1,22 +1,18 @@
 {
- "versao": "1.0.11",
+ "versao": "1.0.12",
  "data": "10/12/2026",
- "arquivo": "atualizacao-1.0.11.zip",
- "sha256": "c68666f64c7b328097009c1c41c3ce1e6f97abc78238cc8535fca7456bc4cb0a",
- "tamanho": 79897,
- "assinatura": "I+ryLKnsK795L2N/ftmfkNlUS+Hwjsb9AG4zPQtgM8x7o2U+3TTrWXIDUlJBy1bQSHbK9v22gaKGJvZtp0I/CA==",
+ "arquivo": "atualizacao-1.0.12.zip",
+ "sha256": "acfbe0521a7a340a1abda3adc35abeb2400f2a270f11e3dbf4ecbcc23af4969b",
+ "tamanho": 80966,
+ "assinatura": "mmpjjRi5lA5wnprVuwJtNWKDAVIQCAritbQ3upT9ugRwFyXQg/2fMTBi6Yc3bB4qsbHdHS8dkzdk2XITSAyLCw==",
  "notas": [
   {
    "tipo": "correcao",
-   "texto": "Primeira conexão depois que a aba principal abre: o programa esvazia e preenche o ID de novo, espera um instante antes de clicar em Conectar e, se o TeamViewer não abrir a sessão em 20 s, tenta de novo (até 2 vezes) com um clique de verdade."
-  },
-  {
-   "tipo": "correcao",
-   "texto": "Se mesmo assim a sessão não abrir, a faixa avisa que o ID já está preenchido e a fila segue (antes ficava 90 s esperando uma senha que nunca viria)."
+   "texto": "Aviso \"A aba principal foi fechada!\" nas sessões: a aba principal do TeamViewer e as janelas das sessões deixam de entrar em economia de energia do navegador (suspeita de causa: o sinal de vida da aba principal atrasava quando ela ficava fora de vista)."
   },
   {
    "tipo": "melhoria",
-   "texto": "O registro (conexao-automatica.log) agora mostra quando o Web Client pede uma janela de sessão e a quem ela pertence, para diagnosticar casos assim."
+   "texto": "O registro (conexao-automatica.log) passa a mostrar se a aba principal ou uma janela de sessão navegou, travou ou fechou, e um sinal de vida a cada 20 s (só visível/oculta e foco), para achar a causa se o aviso voltar."
   }
  ]
 }

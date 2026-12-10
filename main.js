@@ -24,6 +24,7 @@ if (!app.requestSingleInstanceLock()) {
     wc.on('will-attach-webview', (e, prefs, params) => {
       delete prefs.preload; delete prefs.preloadURL;
       prefs.nodeIntegration = false; prefs.nodeIntegrationInSubFrames = false; prefs.contextIsolation = true;
+      prefs.backgroundThrottling = false;   // a aba principal tem de continuar "batendo" mesmo fora de vista: as sessões dependem dela
       if (params.partition !== PARTICAO || !urlTeamViewerOk(params.src)) e.preventDefault();
     });
     if (wc.getType() === 'webview') tratarJanelas(wc);
@@ -32,7 +33,45 @@ if (!app.requestSingleInstanceLock()) {
   // Janelas que o Web Client abre (a sessão remota, login com Google/Microsoft/Apple, transferência de arquivos). Só TeamViewer e os
   // sites de login são aceitos; o resto vai para o navegador. A janela da sessão fica DENTRO da aba da conexão (embutidor);
   // se a opção estiver desligada, ou der erro, abre numa janela separada como antes.
+  // Diagnóstico de "A aba principal foi fechada!": o registro mostra se a aba principal ou uma janela de sessão navegou, travou ou foi destruída.
+  // Só tipo, caminho (primeiro trecho) e motivo; nunca ID, senha ou endereço completo. Também desliga a economia de energia do Chromium para
+  // essas páginas (uma aba principal "em segundo plano" poderia atrasar o sinal de vida que as sessões esperam dela).
+  function observar(wc) {
+    const nome = wc.getType() === 'webview' ? 'aba principal' : 'janela da sessão', id = wc.id;
+    const cam = u => { try { const x = new URL(u); return x.hostname + '/' + (x.pathname.split('/')[1] || ''); } catch (e) { return '?'; } };
+    const quem = () => { let c = null; try { c = nome === 'aba principal' ? null : embutidor.dono(id); } catch (e) { /* */ } return (c ? String(c).slice(0, 8) : '-') + ' '; };
+    try { if (typeof wc.setBackgroundThrottling === 'function') wc.setBackgroundThrottling(false); } catch (e) { /* versão sem a função */ }
+    try {
+      wc.on('did-start-navigation', (e, ...r) => {
+        const url = (e && e.url) || r[0]; const raiz = e && typeof e.isMainFrame === 'boolean' ? e.isMainFrame : r[2];
+        if (raiz) registrarAuto(quem() + nome + ' navegando para ' + cam(url));
+      });
+      wc.on('render-process-gone', (_e, d) => registrarAuto(quem() + nome + ': o processo da página terminou (' + String((d && d.reason) || '?').slice(0, 40) + ')'));
+      wc.on('unresponsive', () => registrarAuto(quem() + nome + ' parou de responder'));
+      wc.on('responsive', () => registrarAuto(quem() + nome + ' voltou a responder'));
+      wc.once('destroyed', () => registrarAuto(quem() + nome + ' foi fechada(o)'));
+    } catch (e) { /* */ }
+  }
+  // sinal de vida da aba principal enquanto há janelas de sessão: a cada 20 s confere se ela responde (visibilidade e foco são só "visible/hidden" e true/false)
+  let ultimoBatimento = '', tBatimento = 0;
+  setInterval(async () => {
+    try {
+      const n = embutidor.quantas(); if (!n) { ultimoBatimento = ''; return; }
+      const pid = embutidor.principalId();
+      let txt;
+      const w = pid == null ? null : webContents.fromId(pid);
+      if (!w || w.isDestroyed()) txt = 'aba principal: não existe mais';
+      else {
+        const r = await Promise.race([w.executeJavaScript('document.visibilityState + "/" + document.hasFocus()').catch(() => 'erro'), new Promise(ok => setTimeout(() => ok('sem resposta em 3 s'), 3000))]);
+        txt = 'aba principal: ' + String(r).slice(0, 40);
+      }
+      txt += ' · ' + n + ' janela(s) de sessão';
+      if (txt !== ultimoBatimento || Date.now() - tBatimento > 300000) { ultimoBatimento = txt; tBatimento = Date.now(); registrarAuto('sinal de vida: ' + txt); }
+    } catch (e) { /* */ }
+  }, 20000);
+
   function tratarJanelas(wc) {
+    observar(wc);
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const ok = url === 'about:blank' || (ehHttps(url) && (HOSTS_OK.test(hostDe(url)) || HOSTS_LOGIN.test(hostDe(url))));
       const alvo = url === 'about:blank' ? 'about:blank' : (ehHttps(url) ? hostDe(url) : 'outro');   // só o site: nunca o endereço completo

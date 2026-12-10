@@ -1,5 +1,9 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.12 — 10/12/2026
+- Correção: Aviso "A aba principal foi fechada!" nas sessões: a aba principal do TeamViewer e as janelas das sessões deixam de entrar em economia de energia do navegador (suspeita de causa: o sinal de vida da aba principal atrasava quando ela ficava fora de vista).
+- Melhoria: O registro (conexao-automatica.log) passa a mostrar se a aba principal ou uma janela de sessão navegou, travou ou fechou, e um sinal de vida a cada 20 s (só visível/oculta e foco), para achar a causa se o aviso voltar.
+
 ## 1.0.11 — 10/12/2026
 - Correção: Primeira conexão depois que a aba principal abre: o programa esvazia e preenche o ID de novo, espera um instante antes de clicar em Conectar e, se o TeamViewer não abrir a sessão em 20 s, tenta de novo (até 2 vezes) com um clique de verdade.
 - Correção: Se mesmo assim a sessão não abrir, a faixa avisa que o ID já está preenchido e a fila segue (antes ficava 90 s esperando uma senha que nunca viria).
