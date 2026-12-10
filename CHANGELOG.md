@@ -1,5 +1,10 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.16 — 10/12/2026
+- Correção: Com sessões abertas, o programa não deixa mais a aba principal do TeamViewer sair para a página da conta (login/verificação anti-robô), que derrubava as sessões
+- Correção: A faixa da conexão explica a tela "Verifying that you're not a bot": é só esperar (até 1 minuto) e depois entrar na conta
+- Melhoria: O registro passou a anotar quais cookies do TeamViewer existem quando a aba principal chega na página da conta (só nome e validade, nunca o valor)
+
 ## 1.0.15 — 10/12/2026
 - Correção: Todas as teclas de atalho (F1 a F12, Ctrl, Alt, Esc, Tab etc.) agora vão para o computador do cliente: o programa não tem mais barra de menus nem atalhos próprios que seguravam as teclas
 - Correção: A sessão que aparece (ao trocar de aba ou fechar uma janela) já fica com o teclado, sem precisar clicar nela

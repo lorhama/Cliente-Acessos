@@ -1,6 +1,24 @@
 {
  "versoes": [
   {
+   "versao": "1.0.16",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Com sessões abertas, o programa não deixa mais a aba principal do TeamViewer sair para a página da conta (login/verificação anti-robô), que derrubava as sessões"
+    },
+    {
+     "tipo": "correcao",
+     "texto": "A faixa da conexão explica a tela \"Verifying that you're not a bot\": é só esperar (até 1 minuto) e depois entrar na conta"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "O registro passou a anotar quais cookies do TeamViewer existem quando a aba principal chega na página da conta (só nome e validade, nunca o valor)"
+    }
+   ]
+  },
+  {
    "versao": "1.0.15",
    "data": "10/12/2026",
    "itens": [
@@ -99,24 +117,6 @@
     {
      "tipo": "melhoria",
      "texto": "Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas."
-    }
-   ]
-  },
-  {
-   "versao": "1.0.8",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "correcao",
-     "texto": "O TeamViewer leva de 20 a 30 segundos para pedir a senha depois do Conectar; o programa desistia aos 30 s. Agora espera até 90 s e a faixa avisa que a demora é normal."
-    },
-    {
-     "tipo": "correcao",
-     "texto": "A aba principal do TeamViewer não é mais escondida de verdade quando você está em outra aba (o Web Client pausava e às vezes não carregava o campo de ID)."
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Registro de diagnóstico mostra em qual página do TeamViewer o Conectar e a senha foram enviados (sem ID nem senha)."
     }
    ]
   }

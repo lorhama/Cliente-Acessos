@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const dados = require('./dados');
 const atu = require('./atualizador');
-const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente } = require('./util');
+const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente, bloquearSaidaParaConta } = require('./util');
 const embutir = require('./embutir');
 const autoconectar = require('./autoconectar');
 
@@ -46,10 +46,34 @@ if (!app.requestSingleInstanceLock()) {
         const url = (e && e.url) || r[0]; const raiz = e && typeof e.isMainFrame === 'boolean' ? e.isMainFrame : r[2];
         if (raiz) registrarAuto(quem() + nome + ' navegando para ' + cam(url));
       });
+      if (nome === 'aba principal') {
+        // segura a aba principal enquanto há sessões abertas: o Web Client a mandou para a página da conta (login/verificação) e derrubou a sessão
+        const segurar = (ev, ...r) => {
+          const url = (ev && ev.url) || (typeof r[0] === 'string' ? r[0] : '');
+          let n = 0; try { n = embutidor.quantas(); } catch (x) { /* */ }
+          if (!bloquearSaidaParaConta(url, n)) return;
+          try { ev.preventDefault(); } catch (x) { /* */ }
+          registrarAuto('aba principal: o Web Client quis ir para ' + cam(url) + ' com ' + n + ' sessão(ões) aberta(s); bloqueado para não derrubá-las');
+          enviarMenu('login-bloqueado');
+        };
+        wc.on('will-navigate', segurar);
+        wc.on('will-redirect', segurar);
+        // quando ela chega na página da conta, o registro diz quais cookies o programa tem (só nome, site e validade; nunca o valor)
+        wc.on('did-start-navigation', (e, ...r) => { const url = (e && e.url) || r[0]; if (/^account\./i.test(hostDe(url))) resumoCookies(); });
+      }
       wc.on('render-process-gone', (_e, d) => registrarAuto(quem() + nome + ': o processo da página terminou (' + String((d && d.reason) || '?').slice(0, 40) + ')'));
       wc.on('unresponsive', () => registrarAuto(quem() + nome + ' parou de responder'));
       wc.on('responsive', () => registrarAuto(quem() + nome + ' voltou a responder'));
       wc.once('destroyed', () => registrarAuto(quem() + nome + ' foi fechada(o)'));
+    } catch (e) { /* */ }
+  }
+  async function resumoCookies() {
+    try {
+      const lista = await session.fromPartition(PARTICAO).cookies.get({});
+      const tv = lista.filter(c => HOSTS_OK.test(String(c.domain || '').replace(/^\./, '')));
+      const txt = tv.slice(0, 40).map(c => String(c.domain || '').replace(/^\./, '').replace(/\.?teamviewer\.com$/i, '') + ':' + String(c.name).slice(0, 40) + ':' +
+        (c.session ? 'sessão' : Math.round(((c.expirationDate || 0) * 1000 - Date.now()) / 86400000) + 'd')).join(' | ');
+      registrarAuto('cookies do TeamViewer (' + tv.length + '): ' + txt);
     } catch (e) { /* */ }
   }
   // sinal de vida da aba principal enquanto há janelas de sessão: a cada 20 s confere se ela responde (visibilidade e foco são só "visible/hidden" e true/false)

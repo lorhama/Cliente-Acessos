@@ -57,7 +57,7 @@ function modoDaAba(s) {
   return 'principal';
 }
 let tt = 0;
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), Math.max(4200, Math.min(15000, msg.length * 60))); }
 
 let tSalvar = 0;
 function persistir() { clearTimeout(tSalvar); tSalvar = setTimeout(() => api.salvar(D).then(r => { if (r && r.ok === false) toast('Não foi possível gravar os dados: ' + (r.erro || 'erro desconhecido')); }), 250); }
@@ -578,6 +578,7 @@ window.addEventListener('beforeunload', () => {
   });
   render();
   api.aoMenu(acao => { ({ foco: () => definirFoco(!emFoco()), backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
+    'login-bloqueado': () => { toast('O TeamViewer quis levar a aba principal para a página da conta (login ou verificação anti-robô). Bloqueei para as sessões abertas não caírem. Quando terminar o atendimento, feche as sessões e use Recarregar na aba “TeamViewer principal”.'); },
     'embutir-falhou': () => { D.config.sessaoEmAba = false; persistir(); toast('Não foi possível abrir a sessão dentro da aba. Clique em Conectar de novo: ela vai abrir em janela separada (dá para trocar em Configurações).'); } })[acao]?.(); });
   atualizarBanner(); setInterval(atualizarBanner, 60000);
 })();

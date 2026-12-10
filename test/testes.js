@@ -185,6 +185,22 @@ t('fechamento do programa: ignora o aviso "sair desta página?" do TeamViewer, e
   assert(/before-quit[\s\S]{0,120}embutidor\.esconder\(\)/.test(m), 'sessões escondidas antes de fechar');
   assert(/app\.exit\(0\)/.test(m), 'saída de emergência');
 });
+t('aba principal: não sai para a página da conta (login/verificação anti-robô) enquanto há sessões abertas', () => {
+  const { bloquearSaidaParaConta: b } = require(path.join(RAIZ, 'util.js'));
+  assert.strictEqual(b('https://account.teamviewer.com/', 1), true);
+  assert.strictEqual(b('https://account.teamviewer.com/.within.website/x/cmd/anubis/api/pass-challenge?x=1', 2), true);
+  assert.strictEqual(b('https://login.teamviewer.com/', 1), true);
+  assert.strictEqual(b('https://account.teamviewer.com/', 0), false, 'sem sessões: pode ir (é o login normal)');
+  assert.strictEqual(b('https://web.teamviewer.com/remote-support', 3), false, 'o próprio Web Client continua livre');
+  assert.strictEqual(b('http://account.teamviewer.com/', 1), false);
+  assert.strictEqual(b('https://account.teamviewer.com.falso.com/', 1), false);
+  assert.strictEqual(b('', 1), false);
+  const m = fs.readFileSync(path.join(RAIZ, 'main.js'), 'utf8');
+  assert(/wc\.on\('will-navigate', segurar\)/.test(m) && /wc\.on\('will-redirect', segurar\)/.test(m), 'a aba principal confere a saída');
+  assert(/bloquearSaidaParaConta\(url, n\)/.test(m) && /embutidor\.quantas\(\)/.test(m), 'usa a contagem de sessões');
+  assert(/login-bloqueado/.test(fs.readFileSync(path.join(RAIZ, 'renderer', 'app.js'), 'utf8')), 'a tela avisa');
+  assert(!/c\.value/.test(m.slice(m.indexOf('async function resumoCookies'), m.indexOf('async function resumoCookies') + 900)), 'o resumo de cookies nunca lê o valor');
+});
 t('teclado: o programa não tem barra de menus nem atalhos de menu (todas as teclas vão para a sessão remota)', () => {
   const m = fs.readFileSync(path.join(RAIZ, 'main.js'), 'utf8');
   assert(/Menu\.setApplicationMenu\(null\)/.test(m), 'sem menu da aplicação');

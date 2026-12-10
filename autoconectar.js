@@ -193,7 +193,7 @@ const codigoPasso = cfg => '(' + PASSO.toString() + ')(' + JSON.stringify(cfg) +
 const TEXTOS = {
   fila: 'Na fila: o TeamViewer conecta uma sessão por vez. Esta é a vez de outra conexão; já chega a sua.',
   procurando: 'Conectando sozinho: procurando o campo de ID no Web Client…',
-  login: 'Entre na sua conta do TeamViewer; depois eu preencho o ID e a senha sozinho.',
+  login: 'O TeamViewer está na página da conta. Se aparecer “Verifying that you’re not a bot”, espere (pode levar 1 minuto); depois entre na sua conta. Aí eu preencho o ID e a senha sozinho.',
   id: 'Preenchendo o ID…',
   conectando: 'ID enviado. O TeamViewer demora de 20 a 30 s para pedir a senha; aguardando…',
   senha: 'Digitando a senha…',

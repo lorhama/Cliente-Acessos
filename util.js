@@ -31,4 +31,10 @@ function cookiePersistente(c, agoraMs, dias = DIAS_LOGIN) {
   return d;
 }
 
-module.exports = { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente, DIAS_LOGIN };
+// A aba principal do Web Client segura as sessões abertas: se ela sair para a página da conta (login ou verificação anti-robô do
+// TeamViewer) enquanto há sessões, o TeamViewer encerra todas ("A aba principal foi fechada!"). Em 10/12/2026 16:00 o Web Client mandou a
+// aba para account.teamviewer.com 4 s depois de uma sessão abrir e a sessão caiu. Com sessões abertas o programa não deixa essa saída.
+const HOSTS_CONTA = /^(account|login)\.teamviewer\.com$/i;
+function bloquearSaidaParaConta(url, sessoes) { return Number(sessoes) > 0 && ehHttps(url) && HOSTS_CONTA.test(hostDe(url)); }
+
+module.exports = { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente, DIAS_LOGIN, bloquearSaidaParaConta };
