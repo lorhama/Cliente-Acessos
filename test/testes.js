@@ -144,6 +144,13 @@ t('config: sessão remota dentro da aba é o padrão e só desliga se estiver ex
   assert.strictEqual(dados.normalizar({ config: { sessaoEmAba: false } }).config.sessaoEmAba, false);
   assert.strictEqual(dados.normalizar({ config: { sessaoEmAba: 'x' } }).config.sessaoEmAba, true);
 });
+t('config: modo foco começa desligado e só liga se estiver explicitamente true', () => {
+  assert.strictEqual(dados.normalizar(null).config.modoFoco, false);
+  assert.strictEqual(dados.normalizar({ config: {} }).config.modoFoco, false, 'dados antigos (sem o campo) abrem no modo normal');
+  assert.strictEqual(dados.normalizar({ config: { modoFoco: true } }).config.modoFoco, true);
+  assert.strictEqual(dados.normalizar({ config: { modoFoco: 'sim' } }).config.modoFoco, false);
+  assert.strictEqual(dados.normalizar({ config: { modoFoco: 1 } }).config.modoFoco, false);
+});
 t('salvar e carregar (ida e volta)', () => {
   const d = tmp(); dados.init(d);
   const x = dados.normalizar({ lojas: [{ id: 'L1', codigo: '33281', nome: 'Fraga', servico: 'Implantação', status: 'aguardando', conexoes: [{ id: 'C1', apelido: 'Caixa 1', tvid: '123456789', obs: '' }] }], ui: { sel: 'L1', filtro: 'todas' } });

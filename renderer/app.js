@@ -103,6 +103,7 @@ function renderTopo() {
     h('div', null, h('h2', null, tituloLoja(l)),
       h('div', { class: 'meta' }, h('span', { class: 'badge ' + l.status }, STATUS[l.status]), l.servico ? '· ' + l.servico : '')),
     h('div', { class: 'head-actions' },
+      h('button', { class: 'btn', type: 'button', onclick: () => definirFoco(true), title: 'Esconde o menu lateral e o cabeçalho para a sessão ocupar a janela (Ctrl+Shift+F). A barra de menus do Windows volta com a tecla Alt.' }, 'Modo foco'),
       h('label', { class: 'status-sel' }, 'Status', sel),
       h('button', { class: 'btn', type: 'button', onclick: () => abrirLoja(l) }, 'Editar'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => excluirLoja(l) }, 'Excluir')));
@@ -115,9 +116,19 @@ function renderAbas() {
   box.append(h('button', { class: 'aba' + (a === 'hist' ? ' ativa' : ''), type: 'button', onclick: () => irAba('hist') }, 'Histórico'));
   if (principal) box.append(h('button', { class: 'aba' + (a === 'principal' ? ' ativa' : ''), type: 'button', onclick: () => irAba('principal'), title: 'O Web Client do TeamViewer que mantém todas as sessões abertas' }, 'TeamViewer principal'));
   abertasDaLoja(l.id).forEach(s => box.append(
-    h('div', { class: 'aba' + (a === s.conId ? ' ativa' : ''), role: 'tab', tabindex: '0', onclick: () => irAba(s.conId) },
-      h('span', { class: 'pt' }), s.apelido + ' · ' + fmtId(s.tvid),
+    h('div', { class: 'aba' + (a === s.conId ? ' ativa' : ''), role: 'tab', tabindex: '0', title: s.apelido + ' · ' + fmtId(s.tvid), onclick: () => irAba(s.conId) },
+      h('span', { class: 'pt' }), s.apelido, h('span', { class: 'tid' }, ' · ' + fmtId(s.tvid)),
       h('span', { class: 'x', title: 'Fechar sessão', onclick: e => { e.stopPropagation(); fecharSessao(s.conId, true); } }, '×'))));
+  const bFoco = h('button', { class: 'aba aba-foco', type: 'button', onclick: () => definirFoco(!emFoco()), title: emFoco() ? 'Sair do modo foco: volta o menu lateral e o cabeçalho (Ctrl+Shift+F)' : 'Esconde o menu lateral e o cabeçalho (Ctrl+Shift+F)' }, emFoco() ? '⤡ Sair do foco' : '⤢ Modo foco');
+  if (emFoco()) box.prepend(bFoco); else box.append(bFoco);   // no foco o botão fica sempre à esquerda, onde nunca sai da tela
+}
+// Modo foco: só as abas e os botões da sessão ficam por cima da tela remota; o resto da janela é dela
+const emFoco = () => document.body.classList.contains('foco');
+function definirFoco(on) {
+  on = !!on; if (on === emFoco()) return;
+  document.body.classList.toggle('foco', on);
+  D.config.modoFoco = on; persistir(); api.modoFoco(on);
+  render();
 }
 function irAba(a) { const l = lojaAtual(); if (!l) return; abaDaLoja[l.id] = a; render(); }
 function renderFaixa() {
@@ -136,9 +147,9 @@ function renderFaixa() {
   if (!s || !l) return;
   const c = l.conexoes.find(x => x.id === s.conId);
   f.append(
-    h('span', null, 'Sessão ', h('b', null, s.apelido), ' · ID ', h('b', null, fmtId(s.tvid)), ' · aberta há ', h('b', { id: 'tempo' }, fmtCron(Date.now() - s.inicio))),
+    h('span', { class: 'info' }, h('span', { class: 'ident' }, 'Sessão ', h('b', null, s.apelido), ' · ID ', h('b', null, fmtId(s.tvid)), ' · '), 'aberta há ', h('b', { id: 'tempo' }, fmtCron(Date.now() - s.inicio))),
     h('span', { class: 'espaco' }),
-    h('span', { class: 'auto', 'data-auto': s.conId }, s.autoTxt || TEXTO_MANUAL),
+    h('span', { class: 'auto', 'data-auto': s.conId, title: s.autoTxt || TEXTO_MANUAL }, s.autoTxt || TEXTO_MANUAL),
     h('button', { class: 'btn', type: 'button', onclick: () => reconectar(s), title: 'Encerra a sessão desta conexão (se houver) e conecta de novo' }, 'Reconectar'),
     h('button', { class: 'btn', type: 'button', onclick: () => copiarId(s.tvid) }, 'Copiar ID'),
     h('button', { class: 'btn', type: 'button', onclick: () => copiarSenha(c), disabled: !(c && c.senha) }, 'Copiar senha'),
@@ -258,7 +269,7 @@ function copiarSenha(c) {
 function copiarId(tvid) { api.copiar(String(tvid).replace(/\D/g, '')); toast('ID ' + fmtId(tvid) + ' copiado.'); }
 const TEXTO_MANUAL = 'Cole o ID (Ctrl+V) no Web Client; na tela da senha, use “Copiar senha”.';
 function conDaSessao(s) { const l = D.lojas.find(x => x.id === s.lojaId); return l ? l.conexoes.find(x => x.id === s.conId) : null; }
-function atualizarAutoTxt(s) { const el = document.querySelector('[data-auto="' + s.conId + '"]'); if (el) el.textContent = s.autoTxt || TEXTO_MANUAL; }
+function atualizarAutoTxt(s) { const el = document.querySelector('[data-auto="' + s.conId + '"]'); if (el) { el.textContent = s.autoTxt || TEXTO_MANUAL; el.title = el.textContent; } }
 // Conexão automática: o programa preenche o ID, clica em Conectar e digita a senha salva (ver autoconectar.js). Usa os dados atuais da conexão.
 function iniciarAuto(s) {
   const c = conDaSessao(s);
@@ -545,6 +556,7 @@ window.addEventListener('beforeunload', () => {
   $('versao').textContent = 'Versão ' + info.versao;
   api.configSessaoEmAba(D.config.sessaoEmAba !== false);
   api.configAuto(D.config.conexaoAuto !== false);
+  if (D.config.modoFoco === true) { document.body.classList.add('foco'); api.modoFoco(true); }
   // andamento da conexão automática (fila, ID, senha...); mudou o que a aba mostra? redesenha
   api.aoAuto((conId, estado, texto) => {
     const s = sessoes.get(conId); if (!s || s.estado === 'encerrada') return;
@@ -560,7 +572,7 @@ window.addEventListener('beforeunload', () => {
     render();
   });
   render();
-  api.aoMenu(acao => { ({ backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
+  api.aoMenu(acao => { ({ foco: () => definirFoco(!emFoco()), backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
     'embutir-falhou': () => { D.config.sessaoEmAba = false; persistir(); toast('Não foi possível abrir a sessão dentro da aba. Clique em Conectar de novo: ela vai abrir em janela separada (dá para trocar em Configurações).'); } })[acao]?.(); });
   atualizarBanner(); setInterval(atualizarBanner, 60000);
 })();

@@ -1,18 +1,14 @@
 {
- "versao": "1.0.12",
+ "versao": "1.0.13",
  "data": "10/12/2026",
- "arquivo": "atualizacao-1.0.12.zip",
- "sha256": "acfbe0521a7a340a1abda3adc35abeb2400f2a270f11e3dbf4ecbcc23af4969b",
- "tamanho": 80966,
- "assinatura": "mmpjjRi5lA5wnprVuwJtNWKDAVIQCAritbQ3upT9ugRwFyXQg/2fMTBi6Yc3bB4qsbHdHS8dkzdk2XITSAyLCw==",
+ "arquivo": "atualizacao-1.0.13.zip",
+ "sha256": "8fe83c6bba831bed2104f0a9784bf151b9e99d14d1db764ebc569e7c9e9171f8",
+ "tamanho": 82038,
+ "assinatura": "eTJB7695AQaV2zSWsReEyepjVGSuZ51iheNm3QxsNg59gSoXRS5b0Q4VhstAhckJJvz5cgFCN+cU1vKOtl7vAQ==",
  "notas": [
   {
-   "tipo": "correcao",
-   "texto": "Aviso \"A aba principal foi fechada!\" nas sessões: a aba principal do TeamViewer e as janelas das sessões deixam de entrar em economia de energia do navegador (suspeita de causa: o sinal de vida da aba principal atrasava quando ela ficava fora de vista)."
-  },
-  {
    "tipo": "melhoria",
-   "texto": "O registro (conexao-automatica.log) passa a mostrar se a aba principal ou uma janela de sessão navegou, travou ou fechou, e um sinal de vida a cada 20 s (só visível/oculta e foco), para achar a causa se o aviso voltar."
+   "texto": "Modo foco: esconde o menu lateral, o cabeçalho e a barra de menus do Windows; a sessão remota ocupa quase toda a janela, com as abas e os botões numa linha só (botão “Modo foco”, Ctrl+Shift+F ou menu Exibir; a escolha fica lembrada)"
   }
  ]
 }

@@ -162,7 +162,7 @@ if (!app.requestSingleInstanceLock()) {
         { label: 'Abrir pasta de dados e backups', click: () => shell.openPath(app.getPath('userData')) },
         { label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: m => app.setLoginItemSettings({ openAtLogin: m.checked }) },
         { type: 'separator' }, { role: 'quit', label: 'Sair' }] },
-      { label: 'Exibir', submenu: [{ role: 'togglefullscreen', label: 'Tela cheia' }, { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho normal' }] },
+      { label: 'Exibir', submenu: [{ label: 'Modo foco (esconder menus)', accelerator: 'CommandOrControl+Shift+F', click: () => enviarMenu('foco') }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tela cheia' }, { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho normal' }] },
       { label: 'Ajuda', submenu: [
         { label: 'Verificar atualização…', click: () => enviarMenu('atualizacao') },
         { label: 'Novidades da versão', click: () => enviarMenu('novidades') },
@@ -209,6 +209,11 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('sessao:auto', (e, conId, tvid, senha) => { if (confiavel(e) && autoLigado) auto.iniciar(conId, { tvid, senha }); });
   ipcMain.on('config:auto', (e, b) => { if (!confiavel(e)) return; autoLigado = !!b; if (!autoLigado) auto.pararTodas(); });
   ipcMain.on('config:sessao-em-aba', (e, b) => { if (confiavel(e)) sessaoEmAba = !!b; });
+  // Modo foco: a barra de menus do Windows (Sistema/Exibir/Ajuda) some e volta com a tecla Alt; ao sair do modo ela fica fixa de novo
+  ipcMain.on('janela:foco', (e, on) => {
+    if (!confiavel(e) || !win || win.isDestroyed()) return;
+    try { win.setAutoHideMenuBar(!!on); win.setMenuBarVisibility(!on); } catch (x) { /* */ }
+  });
 
   // Senha do TeamViewer: vai para a área de transferência e sai de lá sozinha em 1 minuto (se ainda for ela que estiver copiada)
   let senhaCopiada = '', tLimpar = null;

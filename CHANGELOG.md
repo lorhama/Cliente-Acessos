@@ -1,5 +1,8 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.13 — 10/12/2026
+- Melhoria: Modo foco: esconde o menu lateral, o cabeçalho e a barra de menus do Windows; a sessão remota ocupa quase toda a janela, com as abas e os botões numa linha só (botão “Modo foco”, Ctrl+Shift+F ou menu Exibir; a escolha fica lembrada)
+
 ## 1.0.12 — 10/12/2026
 - Correção: Aviso "A aba principal foi fechada!" nas sessões: a aba principal do TeamViewer e as janelas das sessões deixam de entrar em economia de energia do navegador (suspeita de causa: o sinal de vida da aba principal atrasava quando ela ficava fora de vista).
 - Melhoria: O registro (conexao-automatica.log) passa a mostrar se a aba principal ou uma janela de sessão navegou, travou ou fechou, e um sinal de vida a cada 20 s (só visível/oculta e foco), para achar a causa se o aviso voltar.

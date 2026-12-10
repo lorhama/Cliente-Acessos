@@ -1,6 +1,16 @@
 {
  "versoes": [
   {
+   "versao": "1.0.13",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "melhoria",
+     "texto": "Modo foco: esconde o menu lateral, o cabeçalho e a barra de menus do Windows; a sessão remota ocupa quase toda a janela, com as abas e os botões numa linha só (botão “Modo foco”, Ctrl+Shift+F ou menu Exibir; a escolha fica lembrada)"
+    }
+   ]
+  },
+  {
    "versao": "1.0.12",
    "data": "10/12/2026",
    "itens": [
@@ -111,16 +121,6 @@
     {
      "tipo": "melhoria",
      "texto": "Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado."
-    }
-   ]
-  },
-  {
-   "versao": "1.0.5",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "correcao",
-     "texto": "A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo."
     }
    ]
   }

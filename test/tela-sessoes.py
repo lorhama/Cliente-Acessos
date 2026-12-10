@@ -23,7 +23,7 @@ Object.defineProperty(window,'acessosApi',{configurable:false,writable:false,val
  info: async()=>({versao:'1.0.7',pasta:'C:/x',empacotado:true}), backupAgora: async()=>({ok:true}), abrirPasta: async()=>true,
  novidades: async()=>[], updSituacao: async()=>null, updVerificar: async()=>({ok:true}), updAplicar: async()=>({ok:true}), updStatus: async()=>null, aoMenu: ()=>{},
  registrarPrincipal: reg('principal'), palco: reg('palco'), modal: reg('modal'), sessaoFechada: reg('fechada'), sessaoFechadas: reg('fechadas'), configSessaoEmAba: reg('config'),
- autoConectar: reg('auto'), configAuto: reg('configAuto'), aoAuto: cb=>{window.__auto=cb}, aoPopups: cb=>{window.__pop=cb} }});
+ autoConectar: reg('auto'), configAuto: reg('configAuto'), modoFoco: reg('foco'), aoAuto: cb=>{window.__auto=cb}, aoPopups: cb=>{window.__pop=cb} }});
 HTMLUnknownElement.prototype.getWebContentsId = function(){ return 42 };
 HTMLUnknownElement.prototype.reload = function(){ window.__ch.push(['reload']) };
 """
@@ -59,7 +59,7 @@ with sync_playwright() as p:
     pg = nova()
     pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(250)
     conferir('só UM Web Client (aba principal) para as 3 conexões', pg.n_principal() == 1, pg.n_principal())
-    conferir('3 abas de conexão + a aba "TeamViewer principal"', pg.locator('#abas .aba').count() == 2 + 1 + 3, pg.locator('#abas .aba').all_inner_texts())
+    conferir('3 abas de conexão + a aba "TeamViewer principal"', pg.locator('#abas .aba:not(.aba-foco)').count() == 2 + 1 + 3, pg.locator('#abas .aba:not(.aba-foco)').all_inner_texts())
     conferir('nada é enviado ao programa antes da aba principal carregar', pg.autos() == [], pg.autos())
     pronta(pg)
     conferir('a aba principal é registrada uma vez', [c for c in pg.ch() if c[0] == 'principal'] == [['principal', 42]], pg.ch())
@@ -140,7 +140,7 @@ with sync_playwright() as p:
     pg.click('.toolbar button:has-text("Fechar todas")'); pg.wait_for_timeout(200)
     conferir('uma pergunta só, citando as 3 sessões', len(pg.dialogos) == 1 and '3 sessões' in pg.dialogos[0] and '33694' in pg.dialogos[0], pg.dialogos)
     conferir('o programa recebe UM aviso com as três conexões (para a fila inteira de uma vez)', [c for c in pg.ch() if c[0] == 'fechadas'] == [['fechadas', ['c1', 'c2', 'c3']]], pg.ch())
-    conferir('as abas de sessão e a aba "TeamViewer principal" saem; o Web Client principal é removido', pg.locator('#abas .aba').count() == 2 and pg.n_principal() == 0 and ['principal', None] in pg.ch(), pg.locator('#abas .aba').all_inner_texts())
+    conferir('as abas de sessão e a aba "TeamViewer principal" saem; o Web Client principal é removido', pg.locator('#abas .aba:not(.aba-foco)').count() == 2 and pg.n_principal() == 0 and ['principal', None] in pg.ch(), pg.locator('#abas .aba:not(.aba-foco)').all_inner_texts())
     conferir('o botão volta a ficar desabilitado e "Conectar todos" liberado', pg.locator('.toolbar button:has-text("Fechar todas")').is_disabled() and not pg.locator('button:has-text("Conectar todos")').is_disabled())
     conferir('aviso na tela', '3 sessões fechadas' in pg.inner_text('#toast'), pg.inner_text('#toast'))
     conferir('o histórico registra o fim de cada atendimento', pg.evaluate("1") and 'em andamento' not in (pg.click('#abas .aba:has-text("Histórico")') or pg.inner_text('#viewHist')), pg.inner_text('#viewHist'))
@@ -151,7 +151,7 @@ with sync_playwright() as p:
     pg = nova(aceitar=False)
     pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(200); pronta(pg)
     pg.click('#abas .aba:has-text("Conexões")'); pg.click('.toolbar button:has-text("Fechar todas")'); pg.wait_for_timeout(150)
-    conferir('nada é fechado e nada é enviado ao programa', len(pg.dialogos) == 1 and not [c for c in pg.ch() if c[0] in ('fechada', 'fechadas')] and pg.n_principal() == 1 and pg.locator('#abas .aba').count() == 6, pg.ch())
+    conferir('nada é fechado e nada é enviado ao programa', len(pg.dialogos) == 1 and not [c for c in pg.ch() if c[0] in ('fechada', 'fechadas')] and pg.n_principal() == 1 and pg.locator('#abas .aba:not(.aba-foco)').count() == 6, pg.ch())
     pg.close()
 
     print('Fechar todas: duas lojas (o botão da loja só fecha as dela; o da aba principal fecha tudo)')
@@ -172,6 +172,47 @@ with sync_playwright() as p:
     pg.dialogos.clear()
     pg.click('#faixa button:has-text("Fechar todas as sessões")'); pg.wait_for_timeout(200)
     conferir('uma sessão só: a pergunta fala dela, o aviso leva d1 e a aba principal sai', len(pg.dialogos) == 1 and [c for c in pg.ch() if c[0] == 'fechadas'][-1] == ['fechadas', ['d1']] and pg.n_principal() == 0 and ['principal', None] in pg.ch(), (pg.dialogos, pg.ch()[-3:]))
+    conferir('sem erro de JavaScript', not pg.erros, pg.erros)
+    pg.close()
+
+    print('Modo foco: sem menu lateral e sem cabeçalho, abas e botões da sessão na mesma linha')
+    pg = nova()
+    pg.click('button:has-text("Conectar todos")'); pg.wait_for_timeout(200); pronta(pg)
+    pg.auto('c1', 'ok', 'Senha enviada. Entrando na sessão…'); pg.pop('c1', 1); pg.click('#abas .aba:has-text("CENTRAL")'); pg.wait_for_timeout(150)
+    ret = lambda sel: pg.evaluate("s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right}; }", sel)
+    antes = ret('#stage'); palco0 = [c for c in pg.ch() if c[0] == 'palco'][-1][1]
+    conferir('sem o modo foco o palco começa depois do menu lateral e do cabeçalho', antes['x'] == 320 and antes['y'] > 150, antes)
+    pg.click('#abas .aba-foco'); pg.wait_for_timeout(250)
+    st = ret('#stage'); palco1 = [c for c in pg.ch() if c[0] == 'palco'][-1][1]
+    conferir('o programa é avisado (a barra de menus do Windows se esconde)', ['foco', True] in pg.ch(), pg.ch()[-4:])
+    conferir('menu lateral e cabeçalho somem', pg.evaluate("getComputedStyle(document.querySelector('.side')).display") == 'none' and pg.evaluate("getComputedStyle(document.getElementById('topo')).display") == 'none')
+    conferir('o palco ocupa a largura inteira e começa logo abaixo de uma linha fina', st['x'] == 0 and st['w'] == 1400 and st['y'] < 45, st)
+    conferir('a sessão recebe o palco maior (o programa reposiciona a janela da sessão)', palco1['x'] == 0 and palco1['w'] == 1400 and palco1['h'] > palco0['h'] + 150, (palco0, palco1))
+    a, f = ret('#abas'), ret('#faixa')
+    conferir('abas e botões da sessão ficam na MESMA linha', abs(a['y'] - f['y']) < 2 and f['x'] >= a['r'] - 1, (a, f))
+    conferir('os botões da sessão aparecem inteiros', all(pg.locator('#faixa button:has-text("%s")' % t).is_visible() for t in ('Reconectar', 'Copiar ID', 'Copiar senha', 'Fechar sessão')) and f['r'] <= 1400.5, f)
+    conferir('a identificação longa da faixa some, o tempo fica', not pg.locator('#faixa .ident').is_visible() and 'aberta há' in pg.inner_text('#faixa'), pg.inner_text('#faixa'))
+    conferir('o botão "Sair do foco" é o primeiro da linha e as abas de sessão mostram só o apelido', pg.evaluate("document.querySelector('#abas').firstElementChild.classList.contains('aba-foco')") and not pg.locator('#abas .aba .tid').first.is_visible() and ret('#abas .aba-foco')['x'] < 10, pg.locator('#abas .aba').all_inner_texts())
+    pg.wait_for_timeout(4200)
+    pg.screenshot(path='/tmp/tela_foco.png')
+    pg.click('#abas .aba:has-text("TeamViewer principal")'); pg.wait_for_timeout(120)
+    f2 = ret('#faixa')
+    conferir('na aba principal a faixa também cabe em uma linha', f2['h'] < 40 and f2['r'] <= 1400.5 and pg.locator('#faixa button:has-text("Recarregar")').is_visible(), f2)
+    pg.click('#abas .aba:has-text("Conexões")'); pg.wait_for_timeout(120)
+    conferir('na aba "Conexões" as abas ocupam a linha inteira e os cartões aparecem', ret('#abas')['w'] > 1300 and pg.locator('.card').count() == 3)
+    pg.click('#abas .aba-foco'); pg.wait_for_timeout(250)
+    conferir('"Sair do foco" volta tudo ao normal e avisa o programa', ret('#stage')['x'] == 320 and ['foco', False] in pg.ch() and pg.locator('.side').is_visible() and pg.locator('#topo').is_visible(), ret('#stage'))
+    conferir('sem erro de JavaScript', not pg.erros, pg.erros)
+    pg.close()
+
+    print('Modo foco: o botão do cabeçalho e a lembrança da escolha')
+    pg = nova()
+    pg.click('#topo button:has-text("Modo foco")'); pg.wait_for_timeout(200)
+    conferir('o botão do cabeçalho liga o modo foco', pg.evaluate("document.body.classList.contains('foco')") and ['foco', True] in pg.ch(), pg.ch())
+    pg.close()
+    d3 = json.loads(json.dumps(dados)); d3['config']['modoFoco'] = True
+    pg = nova(d3)
+    conferir('se ela deixou no modo foco, o programa abre já nele e avisa o programa', pg.evaluate("document.body.classList.contains('foco')") and ['foco', True] in pg.ch() and not pg.locator('.side').is_visible(), pg.ch())
     conferir('sem erro de JavaScript', not pg.erros, pg.erros)
     pg.close()
     b.close()
