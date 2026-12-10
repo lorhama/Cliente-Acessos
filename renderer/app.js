@@ -414,6 +414,7 @@ document.addEventListener('click', e => {
     case 'fechar': { const d = a.closest('dialog'); if (d) d.close(); clearInterval(pollUpd); break; }
     case 'salvar-url': salvarUrl($('urlWeb').value.trim()); break;
     case 'url-padrao': salvarUrl(URL_PADRAO); break;
+    case 'sair-tv': if (confirm('Apagar o login do TeamViewer guardado neste programa? As abas abertas voltam a pedir o login.')) api.sairContaTV().then(() => toast('Login do TeamViewer apagado. Use “Recarregar” nas abas abertas para entrar de novo.')); break;
     case 'ver-senha': { const id = a.dataset.alvo; mostrarSenha(id, $(id).type === 'password'); break; }
     case 'salvar-senha-padrao': D.config.senhaPadrao = $('senhaPadrao').value.trim(); persistir(); toast(D.config.senhaPadrao ? 'Senha padrão salva. Já vem preenchida nas novas conexões.' : 'Senha padrão apagada. As novas conexões vão sem senha sugerida.'); break;
     case 'backup': backupAgora(); break;

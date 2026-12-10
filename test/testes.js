@@ -20,6 +20,20 @@ t('aceita só https do TeamViewer', () => {
   for (const u of ['http://web.teamviewer.com/', 'https://teamviewer.com.evil.io/', 'https://evilteamviewer.com/', 'https://evil.com/?https://web.teamviewer.com/', 'javascript:alert(1)', 'file:///c:/x', '', null, 'web.teamviewer.com'])
     assert(!util.urlTeamViewerOk(u), 'deveria recusar ' + u);
 });
+t('login guardado: cookie de sessão do TeamViewer ganha validade; os demais ficam como estão', () => {
+  const agora = Date.UTC(2026, 11, 9, 12, 0, 0);
+  const base = { name: 'tv_session', value: 'abc', domain: '.teamviewer.com', hostOnly: false, path: '/', secure: true, httpOnly: true, session: true, sameSite: 'lax' };
+  const r = util.cookiePersistente(base, agora);
+  assert.strictEqual(r.expirationDate, Math.floor(agora / 1000) + 60 * 86400);
+  assert.strictEqual(r.url, 'https://teamviewer.com/'); assert.strictEqual(r.domain, '.teamviewer.com'); assert.strictEqual(r.value, 'abc');
+  assert(r.secure && r.httpOnly); assert.strictEqual(r.sameSite, 'lax');
+  const h = util.cookiePersistente({ ...base, domain: 'login.teamviewer.com', hostOnly: true, path: '/app' }, agora);
+  assert.strictEqual(h.url, 'https://login.teamviewer.com/app'); assert(!('domain' in h), 'host-only não leva domain');
+  assert.strictEqual(util.cookiePersistente({ ...base, session: false }, agora), null, 'já tem validade');
+  assert.strictEqual(util.cookiePersistente({ ...base, domain: '.google.com' }, agora), null, 'não é do TeamViewer');
+  assert.strictEqual(util.cookiePersistente({ ...base, domain: '.evilteamviewer.com' }, agora), null);
+  assert.strictEqual(util.cookiePersistente(null, agora), null);
+});
 t('limparUA tira Electron e o nome do programa (com ou sem espaço), mantém Chrome', () => {
   const base = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ';
   const fim = 'Chrome/126.0.6478.61 Safari/537.36';

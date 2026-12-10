@@ -1,5 +1,9 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.4 — 09/12/2026
+- Melhoria: O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa
+- Melhoria: Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)
+
 ## 1.0.3 — 09/12/2026
 - Correção: Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão
 - Melhoria: A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba

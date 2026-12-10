@@ -1,22 +1,18 @@
 {
- "versao": "1.0.3",
+ "versao": "1.0.4",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.3.zip",
- "sha256": "dfc98dfcb7f838d7f005a221278c1c01f605d0c2580190882e73b3348f3ea4b5",
- "tamanho": 63430,
- "assinatura": "RSxO7dBJkCQA5Roav7cb9wzAWBA3s/04hoqfbIBYaruukcwWqtOk6zNJJ2ToCKRRTT/F+Njv8XX48bzGkFyiAg==",
+ "arquivo": "atualizacao-1.0.4.zip",
+ "sha256": "2983abde5eb99270b5654a383a38ad513a59896e3d48f844b0a62f58640c7c74",
+ "tamanho": 64453,
+ "assinatura": "DfSdDFYFT38uaj1WEseryLYKU27Dwo/TLam7mjqgBjaeDrAssUShbOo8Pdtt6Elk6TSzjXU6SttemcTdnIAqBA==",
  "notas": [
   {
-   "tipo": "correcao",
-   "texto": "Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão"
+   "tipo": "melhoria",
+   "texto": "O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa"
   },
   {
    "tipo": "melhoria",
-   "texto": "A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba"
-  },
-  {
-   "tipo": "melhoria",
-   "texto": "Configurações: opção para voltar a abrir a sessão em janela separada"
+   "texto": "Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)"
   }
  ]
 }

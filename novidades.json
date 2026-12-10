@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.4",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "melhoria",
+     "texto": "O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)"
+    }
+   ]
+  },
+  {
    "versao": "1.0.3",
    "data": "09/12/2026",
    "itens": [

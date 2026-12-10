@@ -17,4 +17,18 @@ function limparUA(ua) {
     .replace(/(\(KHTML, like Gecko\))\s+.*?\s+(?=Chrome\/)/, '$1 ');
 }
 
-module.exports = { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA };
+// Login que fica guardado: o TeamViewer guarda o login em cookies "de sessão" (sem data de validade), que o navegador embutido
+// descarta quando o programa fecha. Esta função monta o cookie equivalente COM validade, para o login sobreviver entre as aberturas.
+// Devolve null se o cookie não precisa (já tem validade) ou não é do TeamViewer.
+const DIAS_LOGIN = 60;
+function cookiePersistente(c, agoraMs, dias = DIAS_LOGIN) {
+  if (!c || !c.session || !HOSTS_OK.test(String(c.domain || '').replace(/^\./, ''))) return null;
+  const host = String(c.domain).replace(/^\./, '');
+  const d = { url: 'https://' + host + (c.path || '/'), name: c.name, value: c.value, path: c.path || '/',
+    secure: !!c.secure, httpOnly: !!c.httpOnly, expirationDate: Math.floor(agoraMs / 1000) + dias * 86400 };
+  if (!c.hostOnly) d.domain = c.domain;           // cookie "de domínio" (com ponto na frente); host-only não leva domain
+  if (c.sameSite) d.sameSite = c.sameSite;
+  return d;
+}
+
+module.exports = { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente, DIAS_LOGIN };

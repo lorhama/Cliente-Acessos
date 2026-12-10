@@ -4,7 +4,7 @@ const { app, BrowserWindow, Menu, dialog, shell, ipcMain, session, clipboard, we
 const path = require('path');
 const dados = require('./dados');
 const atu = require('./atualizador');
-const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA } = require('./util');
+const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente } = require('./util');
 const embutir = require('./embutir');
 
 const PARTICAO = 'persist:teamviewer';   // sessão própria: o login do TeamViewer fica guardado entre as aberturas
@@ -56,6 +56,19 @@ if (!app.requestSingleInstanceLock()) {
     const permitidas = new Set(['clipboard-read', 'clipboard-sanitized-write', 'media', 'fullscreen']);
     s.setPermissionRequestHandler((wc, perm, cb, det) => cb(permitidas.has(perm) && HOSTS_OK.test(hostDe((det && det.requestingUrl) || wc.getURL()))));
     s.setPermissionCheckHandler((wc, perm, origin) => permitidas.has(perm) && HOSTS_OK.test(hostDe(origin)));
+    // Login guardado: cookies "de sessão" do TeamViewer ganham validade (60 dias) para não se perderem quando o programa fecha
+    s.cookies.on('changed', (_e, c, _causa, removido) => {
+      if (removido) return;
+      const novo = cookiePersistente(c, Date.now());
+      if (novo) s.cookies.set(novo).catch(() => { /* cookie recusado: fica como estava */ });
+    });
+    setInterval(() => { s.cookies.flushStore().catch(() => { /* */ }); }, 20000);   // grava os cookies em disco sem esperar o programa fechar
+    app.on('before-quit', () => { s.cookies.flushStore().catch(() => { /* */ }); });
+    ipcMain.handle('tv:sair', async e => {   // botão "Sair da conta do TeamViewer": apaga o login guardado
+      if (!confiavel(e)) return false;
+      await s.clearStorageData();
+      return true;
+    });
   }
 
   function enviarMenu(acao) { if (win && !win.isDestroyed()) win.webContents.send('menu:acao', acao); }
