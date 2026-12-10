@@ -1,26 +1,22 @@
 {
- "versao": "1.0.7",
+ "versao": "1.0.8",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.7.zip",
- "sha256": "56f0fbcd6cf5b0f347c59b117e7b75e1efc06a3dca7f6af2d98438557bd9fbfd",
- "tamanho": 76321,
- "assinatura": "Z9ArbfJzQVqD4Kg+wT/ygzVD3PgsA1VJlOQ9apC6NyW1rmQ/mP25tYSWdg+iB2jC63Bc1kvbmlwEgfpU11bWBw==",
+ "arquivo": "atualizacao-1.0.8.zip",
+ "sha256": "312ffd3b38614d29245d248f5cf73225a2a200ad7d0e52edd0caca538d2b2f0f",
+ "tamanho": 76684,
+ "assinatura": "jz9Ks7CvqAyp2k8DqjXplUtX6TYNW7/4zuslE8VxV21V0stv4iXw/UxyZ/MJFjRoFi7Svpk9F7XkAiXe4R1rBA==",
  "notas": [
   {
    "tipo": "correcao",
-   "texto": "Conectar todos: as sessões já feitas não caem mais quando o programa conecta as outras (aparecia “A aba principal foi fechada!”). Agora existe uma única aba do TeamViewer, igual ao Web Client no navegador, e as conexões são feitas uma de cada vez, cada sessão na sua aba."
+   "texto": "O TeamViewer leva de 20 a 30 segundos para pedir a senha depois do Conectar; o programa desistia aos 30 s. Agora espera até 90 s e a faixa avisa que a demora é normal."
+  },
+  {
+   "tipo": "correcao",
+   "texto": "A aba principal do TeamViewer não é mais escondida de verdade quando você está em outra aba (o Web Client pausava e às vezes não carregava o campo de ID)."
   },
   {
    "tipo": "melhoria",
-   "texto": "Nova aba “TeamViewer principal” (mantém todas as sessões abertas; não feche). Conexões que esperam mostram “Na fila”."
-  },
-  {
-   "tipo": "melhoria",
-   "texto": "Botão “Reconectar” em cada conexão: refaz só aquela sessão sem mexer nas outras (substitui “Tentar de novo” e “Recarregar”)."
-  },
-  {
-   "tipo": "melhoria",
-   "texto": "Quando o TeamViewer encerra uma sessão, a aba avisa “Sessão encerrada” e dá para reconectar."
+   "texto": "Registro de diagnóstico mostra em qual página do TeamViewer o Conectar e a senha foram enviados (sem ID nem senha)."
   }
  ]
 }

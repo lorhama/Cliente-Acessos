@@ -21,7 +21,7 @@ const MUNDO = 1010;               // mundo isolado do Electron (1..536870911; 99
 const INTERVALO = 600;            // ms entre as tentativas
 const PRAZO = 120000;             // ms que o programa insiste (renova quando a página carrega ou quando espera o login)
 const PRAZO_MAXIMO = 600000;      // teto de espera total (ex.: a pessoa demorando para entrar na conta)
-const ESPERA_SEM_SENHA = 30000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído
+const ESPERA_SEM_SENHA = 90000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído (medido no Windows dela: o TeamViewer leva de 20 a 30 s)
 const ESPERA_JANELA = 25000;      // depois de terminar, quanto esperar a janela da sessão aparecer antes de passar para a próxima conexão
 const PAUSA_ENTRE = 2500;         // folga entre uma conexão e a próxima
 
@@ -167,7 +167,7 @@ const TEXTOS = {
   procurando: 'Conectando sozinho: procurando o campo de ID no Web Client…',
   login: 'Entre na sua conta do TeamViewer; depois eu preencho o ID e a senha sozinho.',
   id: 'Preenchendo o ID…',
-  conectando: 'ID enviado. Aguardando o pedido de senha…',
+  conectando: 'ID enviado. O TeamViewer demora de 20 a 30 s para pedir a senha; aguardando…',
   senha: 'Digitando a senha…',
   ok: 'Senha enviada. Entrando na sessão…',
   semsenha: 'Conectei. O TeamViewer não pediu senha (ou a tela mudou). Se pedir, use “Copiar senha”.',
@@ -240,6 +240,9 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
     if (ativa === conId) { ativa = null; naoAntes = 0; }
   }
 
+  // só o primeiro trecho do endereço (ex.: /Connect), para o registro mostrar em qual página cada passo aconteceu
+  const caminho = ctx => { try { return '/' + (new URL(ctx.getURL()).pathname.split('/')[1] || ''); } catch (e) { return '?'; } };
+
   async function tick(conId) {
     const st = est.get(conId);
     if (conId !== ativa || !st || st.ocupado) return;
@@ -264,10 +267,10 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
           case 'id-preenchido': case 'aguardando-botao': dizer(conId, st, 'id'); break;
           case 'conectar-clicado':
             st.conectou = true; st.tConectou = agora(); st.prazo = Math.min(agora() + PRAZO, st.limite);
-            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '')); dizer(conId, st, 'conectando'); break;
+            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '') + ' em ' + caminho(ctx)); dizer(conId, st, 'conectando'); break;
           case 'aguardando-senha': dizer(conId, st, 'conectando'); break;
           case 'senha-preenchida': case 'aguardando-botao-senha': dizer(conId, st, 'senha'); break;
-          case 'logon-clicado': st.logons++; registrar(conId.slice(0, 8) + ' senha enviada' + (r.via ? ' (' + r.via + ')' : '')); terminar(conId, st, 'ok'); break;
+          case 'logon-clicado': st.logons++; registrar(conId.slice(0, 8) + ' senha enviada' + (r.via ? ' (' + r.via + ')' : '') + ' em ' + caminho(ctx)); terminar(conId, st, 'ok'); break;
           case 'feito': terminar(conId, st, 'ok'); break;
           case 'pede-senha': terminar(conId, st, 'manual'); break;
           case 'botao-travado': registrar(conId.slice(0, 8) + ' botão não liberou'); terminar(conId, st, 'travou'); break;

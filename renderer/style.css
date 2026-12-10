@@ -71,8 +71,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 .stage{position:relative;flex:1;min-height:0}
 .view{position:absolute;inset:0;overflow:auto;padding:18px 22px}
-webview.sessao{position:absolute;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none;background:#000}
-webview.sessao.visivel{visibility:visible;pointer-events:auto}
+/* Aba principal do Web Client: fora de vista ela fica transparente (opacity), NUNCA visibility:hidden/display:none. Escondida de verdade, o Chromium
+   pausa a página e o Web Client não termina de carregar (visto no registro do programa: abas escondidas ficavam sem o campo de ID). */
+webview.sessao{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;background:#000}
+webview.sessao.visivel{opacity:1;pointer-events:auto}
 
 .toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}

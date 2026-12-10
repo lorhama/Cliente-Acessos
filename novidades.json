@@ -1,6 +1,24 @@
 {
  "versoes": [
   {
+   "versao": "1.0.8",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "O TeamViewer leva de 20 a 30 segundos para pedir a senha depois do Conectar; o programa desistia aos 30 s. Agora espera até 90 s e a faixa avisa que a demora é normal."
+    },
+    {
+     "tipo": "correcao",
+     "texto": "A aba principal do TeamViewer não é mais escondida de verdade quando você está em outra aba (o Web Client pausava e às vezes não carregava o campo de ID)."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Registro de diagnóstico mostra em qual página do TeamViewer o Conectar e a senha foram enviados (sem ID nem senha)."
+    }
+   ]
+  },
+  {
    "versao": "1.0.7",
    "data": "09/12/2026",
    "itens": [
@@ -99,16 +117,6 @@
     {
      "tipo": "correcao",
      "texto": "Corrigido: a tela não carregava e o botão “+ Nova loja” não respondia no programa instalado"
-    }
-   ]
-  },
-  {
-   "versao": "1.0.0",
-   "data": "17/11/2026",
-   "itens": [
-    {
-     "tipo": "melhoria",
-     "texto": "Primeira versão: menu lateral com as lojas (código, serviço e status), conexões do TeamViewer por loja e sessões do Web Client abertas em abas dentro do programa, com histórico de atendimentos, backup automático e atualização pelo GitHub"
     }
    ]
   }

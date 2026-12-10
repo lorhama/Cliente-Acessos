@@ -386,6 +386,18 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     const ordem = c.codigos.map(x => x.conId); assert.deepStrictEqual(ordem, ordem.slice().sort(), 'sem misturar as conexões');
     c.logs.forEach(l => { assert(!l.includes(SENHA)); assert(!l.includes(TVID)); });
   });
+  t('pedido de senha que demora (20 a 30 s no Windows dela): ainda recebe a senha; o registro diz a página, nunca ID ou senha', async () => {
+    const urls = ['https://web.teamviewer.com/remote-support', 'https://web.teamviewer.com/Connect?sessao=segredo123'];
+    let c = null, n = 0;
+    const resp = ctx => { if (ctx.i === 0) return n++ === 0 ? { e: 'conectar-clicado' } : { e: 'aguardando-senha' }; return c.t - 1000 > 45000 ? { e: 'logon-clicado' } : { e: 'sem-campo' }; };
+    c = cenario([resp], { urls });
+    c.iniciar(); await c.passos(2);
+    assert.strictEqual(c.a.estado('conexao-1').logons, 0, 'ainda esperando o pedido de senha');
+    c.t += 46000; await c.passos(2);   // 46 s depois do clique: o pedido de senha chegou
+    assert.strictEqual(c.a.estado('conexao-1').logons, 1, 'a senha foi enviada mesmo depois de 45 s'); assert.strictEqual(c.avisos[c.avisos.length - 1], 'ok');
+    assert(c.logs.some(l => /clicou em Conectar em \/remote-support$/.test(l)) && c.logs.some(l => /senha enviada em \/Connect$/.test(l)), c.logs.join(' | '));
+    c.logs.forEach(l => { assert(!l.includes('segredo123')); assert(!l.includes(SENHA)); assert(!l.includes(TVID)); });
+  });
   t('o passo que roda na página é uma função autônoma e o código gerado é JavaScript válido', () => {
     const cod = ac.codigoPasso({ id: TVID, digitarId: true, verSenha: false, temSenha: true, senha: '' });
     assert.doesNotThrow(() => new Function('return ' + cod)); assert(cod.length > 2000);
