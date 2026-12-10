@@ -1,6 +1,24 @@
 {
  "versoes": [
   {
+   "versao": "1.0.15",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Todas as teclas de atalho (F1 a F12, Ctrl, Alt, Esc, Tab etc.) agora vão para o computador do cliente: o programa não tem mais barra de menus nem atalhos próprios que seguravam as teclas"
+    },
+    {
+     "tipo": "correcao",
+     "texto": "A sessão que aparece (ao trocar de aba ou fechar uma janela) já fica com o teclado, sem precisar clicar nela"
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Novo botão ☰ Menu no menu lateral (backup, modo foco, atualização, tela cheia, zoom, sair)"
+    }
+   ]
+  },
+  {
    "versao": "1.0.14",
    "data": "10/12/2026",
    "itens": [
@@ -99,28 +117,6 @@
     {
      "tipo": "melhoria",
      "texto": "Registro de diagnóstico mostra em qual página do TeamViewer o Conectar e a senha foram enviados (sem ID nem senha)."
-    }
-   ]
-  },
-  {
-   "versao": "1.0.7",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "correcao",
-     "texto": "Conectar todos: as sessões já feitas não caem mais quando o programa conecta as outras (aparecia “A aba principal foi fechada!”). Agora existe uma única aba do TeamViewer, igual ao Web Client no navegador, e as conexões são feitas uma de cada vez, cada sessão na sua aba."
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Nova aba “TeamViewer principal” (mantém todas as sessões abertas; não feche). Conexões que esperam mostram “Na fila”."
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Botão “Reconectar” em cada conexão: refaz só aquela sessão sem mexer nas outras (substitui “Tentar de novo” e “Recarregar”)."
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Quando o TeamViewer encerra uma sessão, a aba avisa “Sessão encerrada” e dá para reconectar."
     }
    ]
   }

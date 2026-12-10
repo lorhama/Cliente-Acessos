@@ -1,5 +1,10 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.15 — 10/12/2026
+- Correção: Todas as teclas de atalho (F1 a F12, Ctrl, Alt, Esc, Tab etc.) agora vão para o computador do cliente: o programa não tem mais barra de menus nem atalhos próprios que seguravam as teclas
+- Correção: A sessão que aparece (ao trocar de aba ou fechar uma janela) já fica com o teclado, sem precisar clicar nela
+- Melhoria: Novo botão ☰ Menu no menu lateral (backup, modo foco, atualização, tela cheia, zoom, sair)
+
 ## 1.0.14 — 10/12/2026
 - Correção: O programa deixava de fechar quando havia sessões abertas (levou 88 s na atualização e o TeamViewer mostrava “A aba principal foi fechada!”): as sessões agora somem primeiro, o aviso de “sair desta página?” do TeamViewer não trava mais o fechamento e o programa sai sozinho em 6 s se algo prender
 - Melhoria: Conexão mais rápida: o Web Client do TeamViewer passa a carregar já na abertura do programa (escondido) e fica carregado; a espera antes do clique caiu de 2,5 s para 0,8 s nas conexões seguintes e a pausa entre conexões de 2,5 s para 1 s

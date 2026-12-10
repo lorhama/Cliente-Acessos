@@ -185,6 +185,15 @@ t('fechamento do programa: ignora o aviso "sair desta página?" do TeamViewer, e
   assert(/before-quit[\s\S]{0,120}embutidor\.esconder\(\)/.test(m), 'sessões escondidas antes de fechar');
   assert(/app\.exit\(0\)/.test(m), 'saída de emergência');
 });
+t('teclado: o programa não tem barra de menus nem atalhos de menu (todas as teclas vão para a sessão remota)', () => {
+  const m = fs.readFileSync(path.join(RAIZ, 'main.js'), 'utf8');
+  assert(/Menu\.setApplicationMenu\(null\)/.test(m), 'sem menu da aplicação');
+  assert(!/accelerator\s*:/.test(m), 'nenhum item de menu pode ter acelerador (F11, Ctrl+Mais, Ctrl+0 ficariam presos no programa)');
+  assert(!/role\s*:\s*'(togglefullscreen|zoomIn|zoomOut|resetZoom|reload|toggleDevTools|close|quit|minimize)'/.test(m), 'sem roles que trazem atalho próprio');
+  assert(/win\.webContents\.on\('before-input-event'/.test(m), 'o atalho do modo foco só vale na tela do programa');
+  assert(!/embutidor[^\n]*before-input-event|v\.webContents\.on\('before-input-event'/.test(m), 'a sessão remota não pode ter filtro de teclas');
+  assert(/removeMenu\(\)/.test(m));
+});
 t('arquivos do instalador (build.files) existem', () => {
   for (const p of pkg.build.files) {
     const alvo = path.join(RAIZ, p.replace(/\/\*\*$/, ''));
@@ -554,6 +563,20 @@ console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
     assert.deepStrictEqual(filhos.map(v => v.visivel), [false, false]);
     e.palco({ conId: 'A', x: 0, y: 0, w: 0, h: 0 });        // palco sem tamanho
     assert.strictEqual(filhos[0].visivel, false);
+  });
+  t('a sessão que acaba de aparecer fica com o teclado (as teclas vão direto para o computador do cliente); ajustes seguintes não roubam o foco', () => {
+    const { e, filhos } = novo();
+    const wa = new WC(), wb = new WC();
+    e.novoPopup('A', { webContents: wa }); e.novoPopup('B', { webContents: wb });
+    wa.focou = wb.focou = false;
+    e.palco({ conId: 'A', x: 0, y: 0, w: 900, h: 500 });
+    assert.strictEqual(wa.focou, true, 'A apareceu e recebeu o teclado'); assert.strictEqual(wb.focou, false);
+    wa.focou = false; e.palco({ conId: 'A', x: 0, y: 0, w: 1000, h: 600 }); e.ajustar();
+    assert.strictEqual(wa.focou, false, 'só mudou de tamanho: não rouba o foco de novo');
+    e.palco({ conId: 'B', x: 0, y: 0, w: 900, h: 500 });
+    assert.strictEqual(wb.focou, true, 'trocou de aba: B recebe o teclado');
+    wa.focou = false; e.modal(true); e.modal(false);
+    assert.strictEqual(wb.focou, true);
   });
   t('janela de diálogo aberta esconde a sessão; ao fechar, ela volta', () => {
     const { e, filhos } = novo();

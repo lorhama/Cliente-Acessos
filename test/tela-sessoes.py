@@ -23,7 +23,7 @@ Object.defineProperty(window,'acessosApi',{configurable:false,writable:false,val
  info: async()=>({versao:'1.0.7',pasta:'C:/x',empacotado:true}), backupAgora: async()=>({ok:true}), abrirPasta: async()=>true,
  novidades: async()=>[], updSituacao: async()=>null, updVerificar: async()=>({ok:true}), updAplicar: async()=>({ok:true}), updStatus: async()=>null, aoMenu: ()=>{},
  registrarPrincipal: reg('principal'), palco: reg('palco'), modal: reg('modal'), sessaoFechada: reg('fechada'), sessaoFechadas: reg('fechadas'), configSessaoEmAba: reg('config'),
- autoConectar: reg('auto'), configAuto: reg('configAuto'), modoFoco: reg('foco'), aoAuto: cb=>{window.__auto=cb}, aoPopups: cb=>{window.__pop=cb} }});
+ autoConectar: reg('auto'), configAuto: reg('configAuto'), modoFoco: reg('foco'), abrirMenu: reg('menu'), aoAuto: cb=>{window.__auto=cb}, aoPopups: cb=>{window.__pop=cb} }});
 HTMLUnknownElement.prototype.getWebContentsId = function(){ return 42 };
 HTMLUnknownElement.prototype.reload = function(){ window.__ch.push(['reload']) };
 """
@@ -229,6 +229,13 @@ with sync_playwright() as p:
     pg.click('#abas .aba-foco'); pg.wait_for_timeout(250)
     conferir('"Sair do foco" volta tudo ao normal e avisa o programa', ret('#stage')['x'] == 320 and ['foco', False] in pg.ch() and pg.locator('.side').is_visible() and pg.locator('#topo').is_visible(), ret('#stage'))
     conferir('sem erro de JavaScript', not pg.erros, pg.erros)
+    pg.close()
+
+    print('Menu do programa: sem barra de menus; o botão "Menu" abre o menu do programa')
+    pg = nova()
+    pg.click('.side-foot button:has-text("Menu")'); pg.wait_for_timeout(120)
+    conferir('o botão "Menu" do menu lateral pede ao programa para abrir o menu (popup, sem atalhos de teclado)', ['menu'] in pg.ch(), pg.ch())
+    conferir('"Configurações e backup" continua ao lado', pg.locator('.side-foot button:has-text("Configurações e backup")').is_visible())
     pg.close()
 
     print('Modo foco: o botão do cabeçalho e a lembrança da escolha')

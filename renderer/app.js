@@ -530,6 +530,7 @@ document.addEventListener('click', e => {
   switch (a.dataset.action) {
     case 'nova-loja': abrirLoja(null); break;
     case 'config': abrirCfg(); break;
+    case 'menu': api.abrirMenu(); break;
     case 'fechar': { const d = a.closest('dialog'); if (d) d.close(); clearInterval(pollUpd); break; }
     case 'salvar-url': salvarUrl($('urlWeb').value.trim()); break;
     case 'url-padrao': salvarUrl(URL_PADRAO); break;

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('acessosApi', {
   updVerificar: () => ipcRenderer.invoke('upd:verificar'),
   updAplicar: () => ipcRenderer.invoke('upd:aplicar'),
   updStatus: () => ipcRenderer.invoke('upd:status'),
+  abrirMenu: () => ipcRenderer.send('menu:abrir'),
   aoMenu: cb => ipcRenderer.on('menu:acao', (_e, acao) => cb(acao)),
   modoFoco: on => ipcRenderer.send('janela:foco', !!on),
 });

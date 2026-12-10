@@ -155,26 +155,38 @@ if (!app.requestSingleInstanceLock()) {
 
   function enviarMenu(acao) { if (win && !win.isDestroyed()) win.webContents.send('menu:acao', acao); }
 
-  function menu() {
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { label: 'Sistema', submenu: [
-        { label: 'Fazer backup agora', click: () => enviarMenu('backup') },
-        { label: 'Abrir pasta de dados e backups', click: () => shell.openPath(app.getPath('userData')) },
-        { label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: m => app.setLoginItemSettings({ openAtLogin: m.checked }) },
-        { type: 'separator' }, { role: 'quit', label: 'Sair' }] },
-      { label: 'Exibir', submenu: [{ label: 'Modo foco (esconder menus)', accelerator: 'CommandOrControl+Shift+F', click: () => enviarMenu('foco') }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Tela cheia' }, { role: 'zoomIn', label: 'Aumentar' }, { role: 'zoomOut', label: 'Diminuir' }, { role: 'resetZoom', label: 'Tamanho normal' }] },
-      { label: 'Ajuda', submenu: [
-        { label: 'Verificar atualização…', click: () => enviarMenu('atualizacao') },
-        { label: 'Novidades da versão', click: () => enviarMenu('novidades') },
-        { label: 'Sobre o Cliente Acessos', click: () => enviarMenu('sobre') }] },
-    ]));
+  // O programa NÃO tem barra de menus: ela captura teclas antes de chegarem na sessão remota (F11, Ctrl+Mais/Menos/0, Alt, F10 abrem
+  // menu ou ação do programa em vez de ir para o computador do cliente). O menu abre pelo botão "Menu" do menu lateral, sem nenhum atalho.
+  function modeloMenu() {
+    const zoom = d => { try { const w = win.webContents; w.setZoomLevel(Math.max(-3, Math.min(4, w.getZoomLevel() + d))); } catch (x) { /* */ } };
+    return [
+      { label: 'Fazer backup agora', click: () => enviarMenu('backup') },
+      { label: 'Abrir pasta de dados e backups', click: () => shell.openPath(app.getPath('userData')) },
+      { label: 'Iniciar com o Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: m => app.setLoginItemSettings({ openAtLogin: m.checked }) },
+      { type: 'separator' },
+      { label: 'Modo foco (Ctrl+Shift+F)', click: () => enviarMenu('foco') },
+      { label: 'Tela cheia do Windows', click: () => { try { win.setFullScreen(!win.isFullScreen()); } catch (x) { /* */ } } },
+      { label: 'Aumentar o programa', click: () => zoom(0.5) }, { label: 'Diminuir o programa', click: () => zoom(-0.5) },
+      { label: 'Tamanho normal', click: () => { try { win.webContents.setZoomLevel(0); } catch (x) { /* */ } } },
+      { type: 'separator' },
+      { label: 'Verificar atualização…', click: () => enviarMenu('atualizacao') },
+      { label: 'Novidades da versão', click: () => enviarMenu('novidades') },
+      { label: 'Sobre o Cliente Acessos', click: () => enviarMenu('sobre') },
+      { type: 'separator' }, { label: 'Sair', click: () => app.quit() },
+    ];
   }
+  function menu() { Menu.setApplicationMenu(null); }
 
   function criarJanela() {
     win = new BrowserWindow({
       width: 1400, height: 860, minWidth: 960, minHeight: 600, title: 'Cliente Acessos', backgroundColor: '#11151b',
       icon: path.join(__dirname, 'build', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true },
+    });
+    try { win.removeMenu(); win.setMenuBarVisibility(false); } catch (x) { /* */ }
+    // Só a tela do programa (não a sessão remota) trata este atalho; com o foco na sessão, TODAS as teclas vão para o computador do cliente.
+    win.webContents.on('before-input-event', (ev, input) => {
+      if (input.type === 'keyDown' && input.control && input.shift && !input.alt && !input.meta && String(input.key).toLowerCase() === 'f') { ev.preventDefault(); enviarMenu('foco'); }
     });
     win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
     win.webContents.setWindowOpenHandler(({ url }) => { if (ehHttps(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -210,6 +222,7 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('config:auto', (e, b) => { if (!confiavel(e)) return; autoLigado = !!b; if (!autoLigado) auto.pararTodas(); });
   ipcMain.on('config:sessao-em-aba', (e, b) => { if (confiavel(e)) sessaoEmAba = !!b; });
   // Modo foco: a barra de menus do Windows (Sistema/Exibir/Ajuda) some e volta com a tecla Alt; ao sair do modo ela fica fixa de novo
+  ipcMain.on('menu:abrir', e => { if (!confiavel(e) || !win || win.isDestroyed()) return; try { Menu.buildFromTemplate(modeloMenu()).popup({ window: win }); } catch (x) { /* */ } });
   ipcMain.on('janela:foco', (e, on) => {
     if (!confiavel(e) || !win || win.isDestroyed()) return;
     try { win.setAutoHideMenuBar(!!on); win.setMenuBarVisibility(!on); } catch (x) { /* */ }

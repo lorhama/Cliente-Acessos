@@ -41,6 +41,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .dot.concluido{background:var(--done)}
 .vazio-lista{color:var(--muted);padding:8px 4px}
 .side-foot{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.side-botoes{display:flex;gap:6px}
+.side-botoes .btn:first-child{flex:1}
 .versao{color:var(--muted);font-size:12px;padding:0 4px}
 .upd{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 

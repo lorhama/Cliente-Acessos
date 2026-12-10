@@ -22,6 +22,7 @@ function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
   const popups = new Map();   // id da conexão -> [WebContentsView] (a última é a que aparece)
   let palco = { conId: null, x: 0, y: 0, w: 0, h: 0 };
   let modal = false;          // janela de diálogo aberta na tela principal: esconde a sessão para não ficar por cima dela
+  const noFoco = new Set();   // sessões que já estavam à vista: só a que ACABA de aparecer recebe o teclado (não rouba o foco a cada ajuste)
   let encerrando = false;     // o programa está fechando: as sessões somem antes da aba principal (o TeamViewer mostraria "A aba principal foi fechada!")
 
   const vivo = v => { try { return !v.webContents.isDestroyed(); } catch (e) { return false; } };
@@ -57,6 +58,8 @@ function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
         try {
           if (ver) v.setBounds({ x: Math.round(palco.x * z), y: Math.round(palco.y * z), width: Math.max(1, Math.round(palco.w * z)), height: Math.max(1, Math.round(palco.h * z)) });
           v.setVisible(ver);
+          if (!ver) noFoco.delete(v);
+          else if (!noFoco.has(v)) { noFoco.add(v); try { v.webContents.focus(); } catch (e) { /* */ } }
         } catch (e) { /* a view pode ter acabado de fechar */ }
       });
     }
