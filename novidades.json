@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.6",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "melhoria",
+     "texto": "Conectar sozinho: ao abrir a aba, o programa preenche o ID no Web Client, clica em Conectar e digita a senha salva da conexão (uma vez só, e só no TeamViewer). Dá para desligar em Configurações; o botão “Tentar de novo” na faixa da sessão repete."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado."
+    }
+   ]
+  },
+  {
    "versao": "1.0.5",
    "data": "09/12/2026",
    "itens": [

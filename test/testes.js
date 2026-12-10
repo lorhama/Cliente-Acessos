@@ -7,8 +7,10 @@ const lib = require('../versao-lib');
 const dados = require('../dados');
 
 let ok = 0, falhas = 0;
+const pendentes = [];   // testes assíncronos (async): o resultado só conta quando terminam
 function t(nome, fn) {
-  try { fn(); ok++; console.log('  ok   ' + nome); } catch (e) { falhas++; console.log('  FALHA ' + nome + '\n        ' + e.message); }
+  const certo = () => { ok++; console.log('  ok   ' + nome); }, errado = e => { falhas++; console.log('  FALHA ' + nome + '\n        ' + (e && e.message)); };
+  try { const r = fn(); if (r && typeof r.then === 'function') pendentes.push(r.then(certo, errado)); else certo(); } catch (e) { errado(e); }
 }
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'clienteacessos-test-'));
 
@@ -223,6 +225,98 @@ t('tela: app.js executa sem erro quando a ponte do preload é uma propriedade gl
   assert.throws(() => vm.runInContext('const api = 1;', ctx2), /already been declared/);
 });
 
+console.log('conexão automática (autoconectar.js, com páginas simuladas)');
+{
+  const ac = require('../autoconectar');
+  const TVID = '798854303', SENHA = 'S3nh@-Secreta!';
+  const cfgDe = codigo => JSON.parse(/\)\((\{.*\})\)$/s.exec(codigo)[1]);   // o cfg que foi enviado à página
+  // monta um cenário: páginas falsas com respostas combinadas, relógio falso e tudo o que o módulo avisou/registrou
+  const cenario = (respostas, { urls = ['https://web.teamviewer.com/'], senha = SENHA } = {}) => {
+    const c = { t: 1000, avisos: [], logs: [], codigos: [], digitados: [] };
+    const ctxs = urls.map((u, i) => ({ i, getURL: () => u }));
+    const fila = respostas.slice();
+    const a = ac.criar({
+      contextos: () => ctxs, agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {},
+      executar: async (ctx, codigo) => { c.codigos.push({ ctx: ctx.i, codigo, cfg: cfgDe(codigo) }); const r = fila.length > 1 ? fila.shift() : fila[0]; return JSON.stringify(typeof r === 'function' ? r(ctx) : r); },
+      digitar: async (ctx, texto) => { c.digitados.push(texto); },
+      avisar: (conId, estado) => c.avisos.push(estado), log: l => c.logs.push(l),
+    });
+    c.a = a; c.iniciar = () => a.iniciar('conexao-1', { tvid: TVID, senha });
+    c.passos = async n => { for (let i = 0; i < n; i++) { await a.tick('conexao-1'); c.t += 600; } };
+    return c;
+  };
+  t('fluxo completo: preenche o ID, clica em Conectar, digita a senha uma vez e termina', async () => {
+    const c = cenario([{ e: 'sem-campo' }, { e: 'id-preenchido' }, { e: 'conectar-clicado' }, { e: 'aguardando-senha' }, { e: 'senha-preenchida' }, { e: 'logon-clicado' }]);
+    assert(c.iniciar()); await c.passos(8);
+    assert.deepStrictEqual(c.avisos, ['procurando', 'id', 'conectando', 'senha', 'ok']);
+    assert.strictEqual(c.codigos.length, 6, 'depois de enviar a senha não roda mais nada: ' + c.codigos.length);
+    assert.deepStrictEqual(c.a.estado('conexao-1'), { fim: true, conectou: true, logons: 1 });
+  });
+  t('a senha só vai para a página depois do clique em Conectar, e nunca para o registro', async () => {
+    const c = cenario([{ e: 'sem-campo' }, { e: 'id-preenchido' }, { e: 'conectar-clicado' }, { e: 'senha-preenchida' }, { e: 'logon-clicado' }]);
+    c.iniciar(); await c.passos(6);
+    const antes = c.codigos.slice(0, 3), depois = c.codigos.slice(3);
+    antes.forEach(x => { assert(!x.codigo.includes(SENHA), 'senha enviada antes de Conectar'); assert.strictEqual(x.cfg.verSenha, false); assert.strictEqual(x.cfg.senha, ''); assert.strictEqual(x.cfg.digitarId, true); });
+    depois.forEach(x => { assert.strictEqual(x.cfg.verSenha, true); assert.strictEqual(x.cfg.senha, SENHA); assert.strictEqual(x.cfg.digitarId, false); });
+    c.logs.forEach(l => { assert(!l.includes(SENHA), 'senha no registro'); assert(!l.includes(TVID), 'ID no registro'); });
+  });
+  t('só age em páginas https do teamviewer.com (nunca em site parecido, http ou outro domínio)', async () => {
+    const c = cenario([{ e: 'sem-campo' }], { urls: ['https://teamviewer.com.evil.io/', 'http://web.teamviewer.com/', 'https://evilteamviewer.com/', 'about:blank', 'https://accounts.google.com/'] });
+    c.iniciar(); await c.passos(3); assert.strictEqual(c.codigos.length, 0);
+    const c2 = cenario([{ e: 'sem-campo' }], { urls: ['https://web.teamviewer.com/'] }); c2.iniciar(); await c2.passos(1); assert.strictEqual(c2.codigos.length, 1);
+  });
+  t('conexão sem senha salva: não manda senha nenhuma e avisa para digitar', async () => {
+    const c = cenario([{ e: 'conectar-clicado' }, { e: 'pede-senha' }], { senha: '' });
+    c.iniciar(); await c.passos(3);
+    assert.deepStrictEqual(c.avisos, ['conectando', 'manual']); c.codigos.forEach(x => assert.strictEqual(x.cfg.senha, ''));
+    assert.strictEqual(c.a.estado('conexao-1').logons, 0);
+  });
+  t('tela de login da conta: espera sem desistir e continua quando a página volta', async () => {
+    const c = cenario([{ e: 'login' }, { e: 'login' }, { e: 'sem-campo' }, { e: 'id-preenchido' }]);
+    c.iniciar(); c.t += 100000; await c.passos(1);   // 100 s esperando o login: dentro do prazo, e o prazo foi renovado
+    c.t += 100000; await c.passos(4);
+    assert.deepStrictEqual(c.avisos.slice(0, 3), ['login', 'procurando', 'id']);
+  });
+  t('sem conseguir preencher em 2 minutos: desiste e manda usar Copiar ID/Copiar senha', async () => {
+    const c = cenario([{ e: 'sem-campo' }]);
+    c.iniciar(); await c.passos(2); c.t += ac.PRAZO + 1000; await c.passos(1);
+    assert.deepStrictEqual(c.avisos, ['procurando', 'parou']); assert.strictEqual(c.a.estado('conexao-1').fim, true);
+    const n = c.codigos.length; await c.passos(3); assert.strictEqual(c.codigos.length, n, 'depois de desistir não roda mais nada');
+  });
+  t('conectou e o TeamViewer não pediu senha em 30 s: dá por concluído sem digitar nada', async () => {
+    const c = cenario([{ e: 'conectar-clicado' }, { e: 'aguardando-senha' }]);
+    c.iniciar(); await c.passos(2); c.t += ac.ESPERA_SEM_SENHA + 1000; await c.passos(1);
+    assert.deepStrictEqual(c.avisos, ['conectando', 'semsenha']); assert.strictEqual(c.a.estado('conexao-1').logons, 0);
+  });
+  t('a janela da sessão (outra página da conexão) também é conferida, e é ela que pode receber a senha', async () => {
+    const vez = [0, 0];
+    const resp = ctx => { const n = vez[ctx.i]++; if (ctx.i === 0) return n === 0 ? { e: 'conectar-clicado' } : { e: 'aguardando-senha' }; return n < 2 ? { e: 'sem-campo' } : { e: 'logon-clicado' }; };
+    const c = cenario([resp], { urls: ['https://web.teamviewer.com/', 'https://web.teamviewer.com/session'] });
+    c.iniciar(); await c.passos(4);
+    assert.deepStrictEqual(c.codigos.slice(0, 2).map(x => x.ctx), [0, 1]);
+    const dep = c.codigos.filter(x => x.cfg.verSenha); assert(dep.length >= 2 && dep.every(x => x.cfg.senha === SENHA));
+    assert.deepStrictEqual(c.a.estado('conexao-1'), { fim: true, conectou: true, logons: 1 }); assert.strictEqual(c.avisos[c.avisos.length - 1], 'ok');
+    const n = c.codigos.length; await c.passos(2); assert.strictEqual(c.codigos.length, n, 'senha enviada uma vez só: nada mais roda');
+  });
+  t('preenchimento que a página não percebeu: usa a digitação do Electron (ID e senha)', async () => {
+    const c = cenario([{ e: 'usar-digitacao', alvo: 'id' }, { e: 'conectar-clicado' }, { e: 'usar-digitacao', alvo: 'senha' }, { e: 'logon-clicado' }]);
+    c.iniciar(); await c.passos(5);
+    assert.deepStrictEqual(c.digitados, [TVID, SENHA]);
+    c.logs.forEach(l => { assert(!l.includes(SENHA)); assert(!l.includes(TVID)); });
+  });
+  t('dados inválidos não iniciam nada; parar e iniciar de novo recomeça do zero', async () => {
+    const c = cenario([{ e: 'logon-clicado' }]);
+    assert(!c.a.iniciar('', { tvid: TVID })); assert(!c.a.iniciar('x', { tvid: '123' })); assert(!c.a.iniciar('x', { tvid: '1'.repeat(13) }));
+    assert(c.iniciar()); await c.passos(1); assert.strictEqual(c.a.estado('conexao-1').fim, true);
+    c.iniciar(); assert.strictEqual(c.a.estado('conexao-1').fim, false, 'recomeçou'); c.a.parar('conexao-1'); assert.strictEqual(c.a.estado('conexao-1'), null);
+  });
+  t('o passo que roda na página é uma função autônoma e o código gerado é JavaScript válido', () => {
+    const cod = ac.codigoPasso({ id: TVID, digitarId: true, verSenha: false, temSenha: true, senha: '' });
+    assert.doesNotThrow(() => new Function('return ' + cod)); assert(cod.length > 2000);
+    assert(!/require\(|process\.|module\./.test(ac.PASSO.toString()), 'o passo não pode depender de nada de fora da página');
+  });
+}
+
 console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
 {
   const embutir = require('../embutir');
@@ -239,6 +333,7 @@ console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
   t('a janela aberta pela aba vira view da janela principal, escondida até a aba estar na frente', () => {
     const { e, filhos, criadas } = novo();
     e.registrar('A', 7); assert.strictEqual(e.conDe(7), 'A'); assert.strictEqual(e.conDe(8), null);
+    assert.deepStrictEqual(e.idsDe('A'), [7]); assert.deepStrictEqual(e.idsDe('B'), []);
     const wc = new WC(55);
     const r = e.novoPopup('A', { webPreferences: { sandbox: true }, webContents: wc });
     assert.strictEqual(r, wc); assert.strictEqual(filhos.length, 1); assert.strictEqual(e.conDe(55), 'A'); assert.deepStrictEqual(criadas, [wc]);
@@ -301,5 +396,7 @@ console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
   });
 }
 
-console.log('\n' + ok + ' passaram, ' + falhas + ' falharam');
-process.exit(falhas ? 1 : 0);
+Promise.all(pendentes).then(() => {
+  console.log('\n' + ok + ' passaram, ' + falhas + ' falharam');
+  process.exit(falhas ? 1 : 0);
+});

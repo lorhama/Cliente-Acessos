@@ -2,13 +2,16 @@
 // A tela (renderer) mostra as lojas e abre o Web Client do TeamViewer em abas (<webview>) dentro do próprio programa.
 const { app, BrowserWindow, Menu, dialog, shell, ipcMain, session, clipboard, webContents, WebContentsView } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const dados = require('./dados');
 const atu = require('./atualizador');
 const { HOSTS_OK, HOSTS_LOGIN, hostDe, ehHttps, urlTeamViewerOk, limparUA, cookiePersistente } = require('./util');
 const embutir = require('./embutir');
+const autoconectar = require('./autoconectar');
 
 const PARTICAO = 'persist:teamviewer';   // sessão própria: o login do TeamViewer fica guardado entre as aberturas
 let win = null;
+let autoLigado = true;    // conexão automática (preencher ID e senha no Web Client); desligável em Configurações
 let sessaoEmAba = true;   // abrir a sessão remota dentro da aba (padrão) ou em janela separada (Configurações)
 
 if (!app.requestSingleInstanceLock()) {
@@ -42,11 +45,31 @@ if (!app.requestSingleInstanceLock()) {
       }
       return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 560, height: 720 } };
     });
+    // a conexão automática acompanha as páginas da conexão: ao carregar de novo (ex.: depois do login) ela ganha mais tempo
+    wc.on('did-finish-load', () => { const c = embutidor.conDe(wc.id); if (c) auto.renovar(c); });
+    // janela separada (opção desligada ou falha ao embutir): também pertence à conexão da aba que a abriu
+    wc.on('did-create-window', w => { try { const c = embutidor.conDe(wc.id); if (c && w && w.webContents) embutidor.registrar(c, w.webContents.id); } catch (e) { /* */ } });
   }
   const embutidor = embutir.criar({
     WebContentsView, janela: () => win, zoom: () => (win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1), aoCriar: tratarJanelas,
   });
   setInterval(() => embutidor.ajustar(), 1000);   // recolhe a janela da sessão quando o TeamViewer a fecha
+
+  // Registro de diagnóstico da conexão automática (conexao-automatica.log na pasta de dados). Nunca guarda ID, senha ou o que foi digitado.
+  function registrarAuto(linha) {
+    try {
+      const f = path.join(app.getPath('userData'), 'conexao-automatica.log');
+      try { if (fs.statSync(f).size > 200000) fs.renameSync(f, f + '.1'); } catch (e) { /* ainda não existe */ }
+      fs.appendFileSync(f, '[' + new Date().toLocaleString('sv-SE') + '] ' + linha + '\n', 'utf8');
+    } catch (e) { /* */ }
+  }
+  const auto = autoconectar.criar({
+    contextos: conId => embutidor.idsDe(conId).map(id => { try { return webContents.fromId(id); } catch (e) { return null; } }).filter(w => w && !w.isDestroyed()),
+    executar: (wc, codigo) => wc.executeJavaScriptInIsolatedWorld(autoconectar.MUNDO, [{ code: codigo }]),
+    digitar: async (wc, texto) => { wc.focus(); await wc.insertText(texto); },
+    avisar: (conId, estado, texto) => { if (win && !win.isDestroyed()) win.webContents.send('sessao:auto', conId, estado, texto); },
+    log: registrarAuto,
+  });
 
   const confiavel = e => { try { return String(e.senderFrame.url).startsWith('file://'); } catch (x) { return false; } };
 
@@ -112,7 +135,9 @@ if (!app.requestSingleInstanceLock()) {
   });
   ipcMain.on('sessao:palco', (e, p) => { if (confiavel(e)) embutidor.palco(p); });
   ipcMain.on('sessao:modal', (e, aberto) => { if (confiavel(e)) embutidor.modal(aberto); });
-  ipcMain.on('sessao:fechada', (e, conId, tudo) => { if (confiavel(e)) embutidor.fechar(conId, !!tudo); });
+  ipcMain.on('sessao:fechada', (e, conId, tudo) => { if (confiavel(e)) { embutidor.fechar(conId, !!tudo); auto.parar(String(conId || '').slice(0, 40)); } });
+  ipcMain.on('sessao:auto', (e, conId, tvid, senha) => { if (confiavel(e) && autoLigado) auto.iniciar(conId, { tvid, senha }); });
+  ipcMain.on('config:auto', (e, b) => { if (!confiavel(e)) return; autoLigado = !!b; if (!autoLigado) auto.pararTodas(); });
   ipcMain.on('config:sessao-em-aba', (e, b) => { if (confiavel(e)) sessaoEmAba = !!b; });
 
   // Senha do TeamViewer: vai para a área de transferência e sai de lá sozinha em 1 minuto (se ainda for ela que estiver copiada)

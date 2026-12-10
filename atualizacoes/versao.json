@@ -1,14 +1,18 @@
 {
- "versao": "1.0.5",
+ "versao": "1.0.6",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.5.zip",
- "sha256": "98a5b8ba34286724abe5fb3fbd2a8a1146fba3b04135ff45d9c7ac3c8f7d3d56",
- "tamanho": 64871,
- "assinatura": "GmbFdHCm7PN7Tw3xgTq+IDN2ZLSnqJ2+FdQAk9BlxpbTBXTsnJZpeJ7F+yzocvhujjYGfYP4JuSK1mqJpE/UBQ==",
+ "arquivo": "atualizacao-1.0.6.zip",
+ "sha256": "05ff5820dbe86e93302101dfd4b33d8558b768a310dbb317366721cc76f7b295",
+ "tamanho": 72705,
+ "assinatura": "bDo4EmkNB/L7HaOwDlUOttNLQtccrDluJZIWtaBKaXWlp65C3bSIQids5Tl59hmEXpPhoNNFsNNLTettzOlEAA==",
  "notas": [
   {
-   "tipo": "correcao",
-   "texto": "A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo."
+   "tipo": "melhoria",
+   "texto": "Conectar sozinho: ao abrir a aba, o programa preenche o ID no Web Client, clica em Conectar e digita a senha salva da conexão (uma vez só, e só no TeamViewer). Dá para desligar em Configurações; o botão “Tentar de novo” na faixa da sessão repete."
+  },
+  {
+   "tipo": "melhoria",
+   "texto": "Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado."
   }
  ]
 }

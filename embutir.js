@@ -46,6 +46,8 @@ function criar({ WebContentsView, janela, zoom, aoCriar }) {
     // a aba (webview) da conexão avisa o seu webContents; janelas abertas por ela herdam a conexão
     registrar(conId, wcId) { conId = String(conId || '').slice(0, 40); if (conId && Number.isInteger(wcId)) conDe.set(wcId, conId); },
     conDe(wcId) { return conDe.get(wcId) || null; },
+    // ids dos webContents da conexão: a aba (primeiro) e as janelas que ela abriu
+    idsDe(conId) { conId = String(conId || '').slice(0, 40); return [...conDe].filter(([, c]) => c === conId).map(([id]) => id); },
 
     // chamado pelo Electron (createWindow do setWindowOpenHandler): devolve o webContents que vai receber a janela
     novoPopup(conId, options) {

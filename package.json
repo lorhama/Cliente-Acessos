@@ -1,7 +1,7 @@
 {
   "name": "cliente-acessos",
   "productName": "Cliente Acessos",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Cliente Acessos - painel de acessos remotos por loja (Web Client do TeamViewer)",
   "main": "main.js",
   "author": "Lorhama",
@@ -22,6 +22,7 @@
     "files": [
       "main.js",
       "embutir.js",
+      "autoconectar.js",
       "preload.js",
       "dados.js",
       "util.js",

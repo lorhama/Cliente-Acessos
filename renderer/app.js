@@ -120,7 +120,8 @@ function renderFaixa() {
   f.append(
     h('span', null, 'Sessão ', h('b', null, s.apelido), ' · ID ', h('b', null, fmtId(s.tvid)), ' · aberta há ', h('b', { id: 'tempo' }, fmtCron(Date.now() - s.inicio))),
     h('span', { class: 'espaco' }),
-    h('span', null, 'Cole o ID (Ctrl+V) no Web Client; na tela da senha, use “Copiar senha”.'),
+    h('span', { class: 'auto', 'data-auto': s.conId }, s.autoTxt || TEXTO_MANUAL),
+    D.config.conexaoAuto !== false ? h('button', { class: 'btn', type: 'button', onclick: () => iniciarAuto(s), title: 'Preenche o ID e a senha de novo' }, 'Tentar de novo') : null,
     h('button', { class: 'btn', type: 'button', onclick: () => copiarId(s.tvid) }, 'Copiar ID'),
     h('button', { class: 'btn', type: 'button', onclick: () => copiarSenha(l.conexoes.find(x => x.id === s.conId)), disabled: !((l.conexoes.find(x => x.id === s.conId) || {}).senha) }, 'Copiar senha'),
     h('button', { class: 'btn', type: 'button', onclick: () => recarregar(s) }, 'Recarregar'),
@@ -219,6 +220,16 @@ function copiarSenha(c) {
   api.copiarSenha(c.senha); toast('Senha copiada. Cole no campo de senha; ela sai da área de transferência em 1 minuto.');
 }
 function copiarId(tvid) { api.copiar(String(tvid).replace(/\D/g, '')); toast('ID ' + fmtId(tvid) + ' copiado.'); }
+const TEXTO_MANUAL = 'Cole o ID (Ctrl+V) no Web Client; na tela da senha, use “Copiar senha”.';
+function conDaSessao(s) { const l = D.lojas.find(x => x.id === s.lojaId); return l ? l.conexoes.find(x => x.id === s.conId) : null; }
+function atualizarAutoTxt(s) { const el = document.querySelector('[data-auto="' + s.conId + '"]'); if (el) el.textContent = s.autoTxt || TEXTO_MANUAL; }
+// Conexão automática: o programa preenche o ID, clica em Conectar e digita a senha salva (ver autoconectar.js). Usa os dados atuais da conexão.
+function iniciarAuto(s) {
+  const c = conDaSessao(s);
+  if (!c || D.config.conexaoAuto === false) { s.autoTxt = ''; atualizarAutoTxt(s); return; }
+  s.autoTxt = 'Preparando a conexão automática…'; atualizarAutoTxt(s);
+  api.autoConectar(c.id, c.tvid, c.senha || '');
+}
 function criarSessao(l, c) {
   const wv = document.createElement('webview');
   wv.className = 'sessao';
@@ -230,7 +241,11 @@ function criarSessao(l, c) {
   wv.setAttribute('src', urlOk(D.config.urlWebClient) ? D.config.urlWebClient : URL_PADRAO);
   const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, wv, histId: '', inicio: Date.now(), registrada: false };
   // quando a aba carrega, o programa fica sabendo qual conexão ela é (as janelas que ela abrir, como a sessão remota, ficam nesta aba)
-  wv.addEventListener('dom-ready', () => { if (s.registrada) return; try { api.registrarWebview(c.id, wv.getWebContentsId()); s.registrada = true; } catch (e) { /* tenta de novo no próximo carregamento */ } });
+  wv.addEventListener('dom-ready', () => {
+    if (s.registrada) return;
+    try { api.registrarWebview(c.id, wv.getWebContentsId()); s.registrada = true; } catch (e) { return; /* tenta de novo no próximo carregamento */ }
+    iniciarAuto(s);   // a aba já está registrada: preenche ID e senha sozinho
+  });
   $('stage').append(wv);
   const hist = { id: novoId(), lojaId: l.id, conId: c.id, apelido: c.apelido, inicio: new Date().toISOString(), fim: '' };
   D.historico.push(hist);
@@ -252,7 +267,7 @@ function conectarTodos(l) {
   const novas = abertasDaLoja(l.id).length - antes;
   if (novas) { copiarId(l.conexoes[0].tvid); abaDaLoja[l.id] = l.conexoes[0].id; }
   persistir(); render();
-  toast(novas + ' sessão(ões) aberta(s). Em cada aba use “Copiar ID” e cole no Web Client.');
+  toast(novas + ' sessão(ões) aberta(s). ' + (D.config.conexaoAuto !== false ? 'O programa preenche o ID e a senha em cada aba.' : 'Em cada aba use “Copiar ID” e cole no Web Client.'));
 }
 function fecharSessao(conId, perguntar) {
   const s = sessoes.get(conId); if (!s) return;
@@ -267,7 +282,7 @@ function fecharSessao(conId, perguntar) {
 function recarregar(s) {
   if (!confirm('Recarregar a página encerra a conexão com o cliente. Continuar?')) return;
   api.sessaoFechada(s.conId, false);
-  try { s.wv.reload(); } catch (e) { toast('Não foi possível recarregar agora.'); }
+  try { s.wv.reload(); iniciarAuto(s); } catch (e) { toast('Não foi possível recarregar agora.'); }
 }
 
 // ---------- lojas e conexões (janelas) ----------
@@ -336,7 +351,7 @@ function excluirCon(l, c) {
 }
 
 // ---------- configurações, atualização, novidades, sobre ----------
-function abrirCfg() { $('sessaoEmAba').checked = D.config.sessaoEmAba !== false; $('urlWeb').value = D.config.urlWebClient; $('senhaPadrao').value = D.config.senhaPadrao; mostrarSenha('senhaPadrao', false); $('dlgCfg').showModal(); }
+function abrirCfg() { $('conexaoAuto').checked = D.config.conexaoAuto !== false; $('sessaoEmAba').checked = D.config.sessaoEmAba !== false; $('urlWeb').value = D.config.urlWebClient; $('senhaPadrao').value = D.config.senhaPadrao; mostrarSenha('senhaPadrao', false); $('dlgCfg').showModal(); }
 function salvarUrl(url) {
   if (!urlOk(url)) { toast('Use um endereço https do teamviewer.com (ex.: ' + URL_PADRAO + ').'); return; }
   D.config.urlWebClient = url; $('urlWeb').value = url; persistir(); toast('Endereço salvo. Vale para as próximas sessões.');
@@ -422,6 +437,7 @@ document.addEventListener('click', e => {
   }
 });
 $('busca').addEventListener('input', renderLista);
+$('conexaoAuto').addEventListener('change', e => { D.config.conexaoAuto = e.target.checked; persistir(); api.configAuto(e.target.checked); renderFaixa(); toast(e.target.checked ? 'Conexão automática ligada: o programa preenche o ID e a senha.' : 'Conexão automática desligada: use “Copiar ID” e “Copiar senha”.'); });
 $('sessaoEmAba').addEventListener('change', e => { D.config.sessaoEmAba = e.target.checked; persistir(); api.configSessaoEmAba(e.target.checked); toast(e.target.checked ? 'As próximas sessões remotas abrem dentro da aba.' : 'As próximas sessões remotas abrem em janela separada.'); });
 window.addEventListener('beforeunload', () => {
   const agora = new Date().toISOString();
@@ -438,6 +454,8 @@ window.addEventListener('beforeunload', () => {
   // sessões que ficaram abertas quando o programa foi fechado de forma inesperada ficam sem horário de fim
   $('versao').textContent = 'Versão ' + info.versao;
   api.configSessaoEmAba(D.config.sessaoEmAba !== false);
+  api.configAuto(D.config.conexaoAuto !== false);
+  api.aoAuto((conId, _estado, texto) => { const s = sessoes.get(conId); if (!s) return; s.autoTxt = texto; atualizarAutoTxt(s); });
   render();
   api.aoMenu(acao => { ({ backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
     'embutir-falhou': () => { D.config.sessaoEmAba = false; persistir(); toast('Não foi possível abrir a sessão dentro da aba. Clique em Conectar de novo: ela vai abrir em janela separada (dá para trocar em Configurações).'); } })[acao]?.(); });

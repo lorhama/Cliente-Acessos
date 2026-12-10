@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Web Client simulado (teste do Cliente Acessos)</title>
+<style>body{font:14px sans-serif;margin:20px} .cartao{border:1px solid #ccc;padding:16px;margin:12px 0;width:520px} [role=dialog]{border:1px solid #000;padding:16px;margin:12px 0;width:360px;background:#fff}</style>
+<body>
+<script>
+// Página que imita o Web Client do TeamViewer para testar o autoconectar.js. Parâmetros da URL:
+//   modo=normal     campos "controlados" como no React: gravar .value direto NÃO conta como digitação, só o evento depois do setter nativo
+//   modo=confiavel  além disso, ignora eventos que não vêm do teclado de verdade (isTrusted)
+//   modo=sessao     tela de sessão remota (sem campo de ID, com um campo de chat)
+//   modo=loginform  depois do Conectar aparece um formulário de LOGIN (e-mail + senha) em vez do pedido de senha do computador
+//   idioma=en       textos em inglês
+const Q = new URLSearchParams(location.search), MODO = Q.get('modo') || 'normal', EN = Q.get('idioma') === 'en';
+const T = EN ? { busca: 'Search and connect', ph: 'Enter partner ID', rot: 'Partner ID', con: 'Connect', tit: 'Enter password', logon: 'Log on', cancel: 'Cancel' }
+             : { busca: 'Pesquisar e conectar', ph: 'Insira a ID do usuário final', rot: 'ID do usuário final', con: 'Conectar', tit: 'Insira a senha', logon: 'Fazer logon', cancel: 'Cancelar' };
+window.__estado = { id: '', senha: '' }; window.__cliques = { conectar: 0, logon: 0 }; window.__logon = null; window.__digitado = [];
+const nativo = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+function controlado(el, chave, pintar) {
+  let rastro = '';
+  Object.defineProperty(el, 'value', { get() { return nativo.get.call(this); }, set(v) { rastro = String(v); nativo.set.call(this, v); } });   // igual ao React: set direto não vira "digitação"
+  el.addEventListener('input', ev => {
+    if (MODO === 'confiavel' && !ev.isTrusted) return;
+    const atual = nativo.get.call(el); if (atual === rastro) return; rastro = atual;
+    window.__estado[chave] = atual; window.__digitado.push(chave); pintar();
+  });
+}
+const el = (tag, props = {}, ...filhos) => { const e = document.createElement(tag); Object.assign(e, props); filhos.forEach(f => e.append(f)); return e; };
+if (MODO === 'sessao') {
+  document.body.append(el('div', {}, 'Sessão remota'), el('input', { placeholder: 'Mensagem do chat', type: 'text' }));
+} else {
+  const busca = el('input', { type: 'text', placeholder: T.busca }); const topo = el('div', {}, busca, el('span', {}, ' Ctrl + Alt + K'));
+  const campo = el('input', { type: 'text', placeholder: T.ph, autocomplete: 'off' });
+  const botao = el('button', { disabled: true }, T.con);
+  const cartao = el('div', { className: 'cartao' }, el('h3', {}, 'Controlar dispositivo remoto'), el('div', {}, el('label', {}, T.rot), el('div', {}, campo)), el('div', {}, botao));
+  document.body.append(topo, cartao);
+  controlado(campo, 'id', () => { botao.disabled = window.__estado.id.replace(/\D/g, '').length < 8; });
+  botao.addEventListener('click', () => {
+    window.__cliques.conectar++;
+    setTimeout(() => {
+      if (MODO === 'loginform') {
+        const f = el('form', { role: 'dialog' }, el('h3', {}, 'Entrar'), el('input', { type: 'email', name: 'email', placeholder: 'E-mail' }), el('input', { type: 'password', name: 'password' }), el('button', { type: 'button' }, 'Entrar'));
+        document.body.append(f); return;
+      }
+      const senha = el('input', { type: 'password', name: 'senha-do-dispositivo' });
+      const logon = el('button', { disabled: true }, T.logon);
+      const d = el('div', { role: 'dialog' }, el('h3', {}, T.tit), senha, el('div', {}, el('button', {}, T.cancel), logon));
+      document.body.append(d);
+      controlado(senha, 'senha', () => { logon.disabled = !window.__estado.senha; });
+      logon.addEventListener('click', () => { window.__cliques.logon++; window.__logon = window.__estado.senha; d.append(el('p', { id: 'ok' }, 'Conectado')); });
+    }, 400);
+  });
+}
+</script>

@@ -1,0 +1,251 @@
+'use strict';
+// Conexão automática: depois que a aba abre o Web Client do TeamViewer, o programa preenche o ID, clica em "Conectar" e, quando o
+// TeamViewer pede a senha do computador do cliente, digita a senha salva na conexão.
+//
+// Como funciona: a cada ~0,6 s o programa roda o PASSO (abaixo) dentro da página do TeamViewer. O PASSO é um "mundo isolado": a página não
+// enxerga as variáveis dele (a senha não fica ao alcance do código da página). Ele devolve o que fez/viu e o programa decide o próximo passo.
+//
+// Regras de segurança (testadas em test/testes.js e em página simulada):
+//  - só age em páginas https do teamviewer.com, e nunca nas telas de login da conta (account./login.);
+//  - a senha só é enviada depois que o próprio programa clicou em Conectar, e UMA vez por conexão (senha errada não é repetida:
+//    o TeamViewer bloqueia o ID depois de várias tentativas erradas);
+//  - não age em tela que tenha campo de e-mail/usuário junto do campo de senha (é login);
+//  - nada de ID/senha vai para o registro (log): só o que a página tem (nomes de campos e textos de botões), nunca valores digitados.
+const { HOSTS_OK, hostDe } = require('./util');
+
+const MUNDO = 1010;               // mundo isolado do Electron (1..536870911; 999 é o do contextIsolation)
+const INTERVALO = 600;            // ms entre as tentativas
+const PRAZO = 120000;             // ms que o programa insiste (renova quando a página carrega ou quando espera o login)
+const PRAZO_MAXIMO = 600000;      // teto de espera total (ex.: a pessoa demorando para entrar na conta)
+const ESPERA_SEM_SENHA = 30000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído
+
+// Roda dentro da página (mundo isolado). Sem variáveis de fora: o texto da função é enviado à página. cfg = { id, digitarId, verSenha, temSenha, senha }
+function PASSO(cfg) {
+  var saida = function (e, extra) { var o = extra || {}; o.e = e; return JSON.stringify(o); };
+  try {
+    var S = window.__ca || (window.__ca = { t0: Date.now(), preench: 0, idT: 0, conectou: false, digitouId: false, senhaOk: 0, senhaT: 0, digitouSenha: false, logon: false, diagT: 0 });
+    var host = location.hostname;
+    if (!/(^|\.)teamviewer\.com$/i.test(host) || location.protocol !== 'https:') return saida('fora');
+    if (/^(account|login|sso|auth|accounts)\./i.test(host)) return saida('login');
+
+    var todos = function (sel, raiz) { return Array.prototype.slice.call((raiz || document).querySelectorAll(sel)); };
+    var texto = function (e) { return String((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim(); };
+    var visivel = function (e) {
+      var r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
+      var s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none';
+    };
+    var desabilitado = function (b) { return !!(b.disabled || b.getAttribute('aria-disabled') === 'true' || /(^|\s)disabled(\s|$)/i.test(String(b.className))); };
+    var rotulo = function (i) {
+      var p = [i.placeholder, i.getAttribute('aria-label'), i.name, i.id, i.title];
+      (i.getAttribute('aria-labelledby') || '').split(/\s+/).forEach(function (id) { var x = id && document.getElementById(id); if (x) p.push(texto(x)); });
+      if (i.labels) for (var k = 0; k < i.labels.length; k++) p.push(texto(i.labels[k]));
+      var a = i.parentElement;
+      for (var n = 0; a && n < 3; n++, a = a.parentElement) { var t = texto(a); if (t && t.length <= 60) { p.push(t); break; } }
+      return p.filter(Boolean).join(' | ');
+    };
+    // preenche como a pessoa digitando: valor pelo "setter" nativo (o React/Angular não percebem se for pela propriedade da instância) + eventos
+    var setar = function (el, v) {
+      var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      var set = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      el.focus(); try { el.select(); } catch (x) { /* */ }
+      set.call(el, v);
+      try { el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: v })); } catch (x) { el.dispatchEvent(new Event('input', { bubbles: true })); }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    var enter = function (el) {
+      ['keydown', 'keypress', 'keyup'].forEach(function (t) { el.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true })); });
+    };
+    var diag = function () {
+      return {
+        url: location.origin + location.pathname,
+        campos: todos('input,textarea,select').slice(0, 25).map(function (i) { return { t: i.type, v: visivel(i), d: !!i.disabled, ph: String(i.placeholder || '').slice(0, 40), al: String(i.getAttribute('aria-label') || '').slice(0, 40), n: String(i.name || '').slice(0, 30), id: String(i.id || '').slice(0, 30), ac: i.autocomplete || '', r: i.getAttribute('role') || '' }; }),
+        botoes: todos('button,[role=button]').filter(visivel).slice(0, 30).map(function (b) { return { t: texto(b).slice(0, 30), d: desabilitado(b) }; }),
+        dialogos: todos('[role=dialog],[role=alertdialog],dialog').filter(visivel).length
+      };
+    };
+    // botões que passam no filtro, procurando a partir do campo e subindo pelos ancestrais (até achar algum)
+    var achar = function (inicio, filtro) {
+      var a = inicio.parentElement;
+      for (var n = 0; a && n < 8; n++, a = a.parentElement) {
+        var r = todos('button,[role=button],input[type=submit]', a).filter(visivel).filter(filtro); if (r.length) return r;
+      }
+      return [];
+    };
+    var RE_ID = /(^|[^a-z0-9])id([^a-z0-9]|$)/i;
+    var RE_BUSCA = /pesquis|search|busca|suche|rechercher|cerca/i;
+    var RE_CONECTAR = /^(conectar|connect|verbinden|se connecter|conectarse|connettiti|connetti|verbinding maken|połącz|подключиться|接続|连接|連線|연결)$/i;
+    var RE_CONFIRMAR = /^(fazer logon|logon|log on|login|log in|entrar|conectar|connect|ok|continuar|continue|confirmar|confirm|anmelden|se connecter|iniciar sess[ãa]o|aceptar|acceder|accedi|zaloguj|войти)$/i;
+    var RE_USUARIO = /(^|[^a-z])(username|user|email|e-mail|login)([^a-z]|$)/i;
+
+    var idTxt = String(cfg.id || '').replace(/\D/g, '');
+
+    // ---- 1) pedido de senha (só depois que o programa clicou em Conectar) ----
+    if (cfg.verSenha) {
+      var pw = todos('input[type=password]').filter(function (i) { return visivel(i) && !i.disabled; })[0];
+      if (pw) {
+        var caixa = pw.closest('[role=dialog],[role=alertdialog],dialog,form') || (pw.parentElement && pw.parentElement.parentElement && pw.parentElement.parentElement.parentElement) || document;
+        var ehLogin = todos('input', caixa).some(function (i) {
+          return i !== pw && visivel(i) && (i.type === 'email' || RE_USUARIO.test((i.name || '') + ' ' + (i.id || '') + ' ' + (i.autocomplete || '')));
+        });
+        if (ehLogin) return saida('login');
+        if (!cfg.temSenha) return saida('pede-senha');
+        if (S.logon) return saida('feito');
+        if (!S.senhaOk || pw.value !== cfg.senha) {
+          if (S.senhaOk >= 3) { if (!S.digitouSenha) { S.digitouSenha = true; pw.focus(); try { pw.select(); } catch (x) { /* */ } return saida('usar-digitacao', { alvo: 'senha' }); } }
+          else { setar(pw, cfg.senha); S.senhaOk++; S.senhaT = Date.now(); return saida('senha-preenchida'); }
+        }
+        if (pw.value !== cfg.senha) {   // o campo ainda não ficou com a senha (a página apagou o texto, ou a digitação ainda não chegou)
+          if (S.digitouSenha && Date.now() - S.senhaT > 6000) return saida('botao-travado');
+          return saida('aguardando-botao-senha');
+        }
+        var botoes = achar(pw, function (b) {
+          var t = texto(b) || b.value || b.getAttribute('aria-label') || ''; return RE_CONFIRMAR.test(t) && !/cancel|fechar|close|voltar|back|esqueci|forgot/i.test(t);
+        });
+        var ok = botoes.filter(function (b) { return !desabilitado(b); })[0];
+        if (ok) { S.logon = true; ok.click(); return saida('logon-clicado'); }
+        if (botoes.length) {   // botão ainda desabilitado: a página pode não ter percebido o texto
+          if (Date.now() - S.senhaT > 2500 && !S.digitouSenha) { S.digitouSenha = true; pw.focus(); try { pw.select(); } catch (x) { /* */ } return saida('usar-digitacao', { alvo: 'senha' }); }
+          if (Date.now() - S.senhaT > 6000) return saida('botao-travado');
+          return saida('aguardando-botao-senha');
+        }
+        if (Date.now() - S.senhaT > 800) { S.logon = true; enter(pw); return saida('logon-clicado', { via: 'enter' }); }
+        return saida('aguardando-botao-senha');
+      }
+    }
+
+    // ---- 2) campo de ID e botão Conectar ----
+    var campos = todos('input').filter(function (i) { return visivel(i) && !i.disabled && !i.readOnly && /^(|text|search|tel|number)$/i.test(i.type); });
+    var campo = null;
+    campos.forEach(function (i) { var r = rotulo(i); if (!campo && RE_ID.test(r) && !RE_BUSCA.test(r)) campo = i; });
+    if (!campo) {
+      var o = {}; if (Date.now() - S.t0 > 8000 && Date.now() - S.diagT > 15000) { S.diagT = Date.now(); o.diag = diag(); }
+      return saida(S.conectou ? 'aguardando-senha' : 'sem-campo', o);
+    }
+    if (S.conectou) return saida('aguardando-senha');
+    var v = String(campo.value || '').replace(/\D/g, '');
+    if (v !== idTxt) {
+      if (!cfg.digitarId) return saida('id-diferente');
+      if (S.preench >= 3) {
+        if (S.digitouId) return saida('botao-travado');
+        S.digitouId = true; campo.focus(); try { campo.select(); } catch (x) { /* */ } return saida('usar-digitacao', { alvo: 'id' });
+      }
+      setar(campo, idTxt); S.preench++; S.idT = Date.now(); return saida('id-preenchido');
+    }
+    if (!S.idT) S.idT = Date.now();
+    var btn = achar(campo, function (b) {
+      return (campo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && RE_CONECTAR.test(texto(b) || b.value || b.getAttribute('aria-label') || '');
+    })[0] || null;
+    if (!btn) {
+      if (Date.now() - S.idT > 1500) { S.conectou = true; enter(campo); return saida('conectar-clicado', { via: 'enter' }); }
+      return saida('sem-botao');
+    }
+    if (desabilitado(btn)) {
+      var espera = Date.now() - S.idT;
+      if (espera > 2000 && S.preench < 3) { setar(campo, idTxt); S.preench++; S.idT = Date.now(); return saida('id-preenchido'); }
+      if (espera > 3000 && !S.digitouId) { S.digitouId = true; S.preench = 3; campo.focus(); try { campo.select(); } catch (x) { /* */ } return saida('usar-digitacao', { alvo: 'id' }); }
+      if (espera > 8000) return saida('botao-travado');
+      return saida('aguardando-botao');
+    }
+    S.conectou = true; btn.click();
+    return saida('conectar-clicado');
+  } catch (e) {
+    return JSON.stringify({ e: 'erro', msg: String(e && e.message || e).slice(0, 120) });
+  }
+}
+const codigoPasso = cfg => '(' + PASSO.toString() + ')(' + JSON.stringify(cfg) + ')';
+
+const TEXTOS = {
+  procurando: 'Conectando sozinho: procurando o campo de ID no Web Client…',
+  login: 'Entre na sua conta do TeamViewer; depois eu preencho o ID e a senha sozinho.',
+  id: 'Preenchendo o ID…',
+  conectando: 'ID enviado. Aguardando o pedido de senha…',
+  senha: 'Digitando a senha…',
+  ok: 'Senha enviada. Entrando na sessão…',
+  semsenha: 'Conectei. O TeamViewer não pediu senha (ou a tela mudou). Se pedir, use “Copiar senha”.',
+  manual: 'O TeamViewer pediu a senha, mas esta conexão não tem senha salva. Digite a senha (ou use “Editar” para salvá-la).',
+  parou: 'Não consegui preencher sozinho. Use “Copiar ID” e “Copiar senha” e cole no Web Client.',
+  travou: 'O botão do TeamViewer não liberou. Clique nele você mesmo (ID e senha: “Copiar ID” / “Copiar senha”).',
+};
+
+// criar({ contextos, executar, digitar, avisar, log, agora, setIntervalo, limparIntervalo })
+//   contextos(conId)       páginas (webContents) da conexão: a aba e as janelas que ela abriu
+//   executar(ctx, codigo)  roda o código no mundo isolado da página e devolve o texto retornado
+//   digitar(ctx, texto)    digita no campo que a página deixou em foco (só se o preenchimento normal não pegar)
+//   avisar(conId, estado, texto)  mostra o andamento na tela
+//   log(texto)             registro de diagnóstico
+function criar({ contextos, executar, digitar, avisar, log, agora = Date.now, setIntervalo = setInterval, limparIntervalo = clearInterval }) {
+  const est = new Map();   // conId -> andamento
+  let timer = null;
+  const registrar = t => { try { if (log) log(t); } catch (e) { /* */ } };
+
+  const RANK = { procurando: 0, login: 1, id: 2, conectando: 3, senha: 4 };
+  function dizer(conId, st, estado) {
+    if (st.ultimo === estado) return;
+    // depois do clique em Conectar o andamento só avança (a aba e a janela da sessão respondem na mesma rodada)
+    if (st.conectou && RANK[estado] !== undefined && RANK[st.ultimo] !== undefined && RANK[estado] < RANK[st.ultimo]) return;
+    st.ultimo = estado;
+    try { avisar(conId, estado, TEXTOS[estado] || ''); } catch (e) { /* */ }
+  }
+  function terminar(conId, st, estado) { st.fim = true; dizer(conId, st, estado); registrar(conId.slice(0, 8) + ' fim: ' + estado); }
+
+  async function tick(conId) {
+    const st = est.get(conId); if (!st || st.fim || st.ocupado) return;
+    st.ocupado = true;
+    try {
+      const t = agora();
+      if (t > st.prazo) { terminar(conId, st, st.conectou ? 'semsenha' : 'parou'); return; }
+      if (st.conectou && !st.logons && t - st.tConectou > ESPERA_SEM_SENHA) { terminar(conId, st, 'semsenha'); return; }
+      for (const ctx of contextos(conId) || []) {
+        if (st.fim) break;
+        let url = ''; try { url = ctx.getURL(); } catch (e) { continue; }
+        if (!/^https:/i.test(url) || !HOSTS_OK.test(hostDe(url))) continue;
+        const cfg = { id: st.tvid, digitarId: !st.conectou, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
+        let r; try { r = JSON.parse(await executar(ctx, codigoPasso(cfg))); } catch (e) { continue; }   // a página pode estar trocando de tela
+        if (!r || !r.e) continue;
+        if (r.diag) registrar(conId.slice(0, 8) + ' sem campo de ID; estrutura da página: ' + JSON.stringify(r.diag));
+        if (r.e === 'erro') { registrar(conId.slice(0, 8) + ' erro no passo: ' + r.msg); continue; }
+        switch (r.e) {
+          case 'login': st.prazo = Math.min(Math.max(st.prazo, t + PRAZO), st.limite); dizer(conId, st, 'login'); break;
+          case 'sem-campo': case 'sem-botao': case 'id-diferente': case 'fora': if (!st.conectou) dizer(conId, st, 'procurando'); break;
+          case 'id-preenchido': case 'aguardando-botao': dizer(conId, st, 'id'); break;
+          case 'conectar-clicado':
+            st.conectou = true; st.tConectou = agora(); st.prazo = Math.min(agora() + PRAZO, st.limite);
+            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '')); dizer(conId, st, 'conectando'); break;
+          case 'aguardando-senha': dizer(conId, st, 'conectando'); break;
+          case 'senha-preenchida': case 'aguardando-botao-senha': dizer(conId, st, 'senha'); break;
+          case 'logon-clicado': st.logons++; registrar(conId.slice(0, 8) + ' senha enviada' + (r.via ? ' (' + r.via + ')' : '')); terminar(conId, st, 'ok'); break;
+          case 'feito': terminar(conId, st, 'ok'); break;
+          case 'pede-senha': terminar(conId, st, 'manual'); break;
+          case 'botao-travado': registrar(conId.slice(0, 8) + ' botão não liberou'); terminar(conId, st, 'travou'); break;
+          case 'usar-digitacao':
+            registrar(conId.slice(0, 8) + ' preenchimento normal não pegou; digitando em ' + r.alvo);
+            try { await digitar(ctx, r.alvo === 'senha' ? st.senha : st.tvid); } catch (e) { registrar('erro ao digitar: ' + e.message); }
+            break;
+          default: break;
+        }
+      }
+    } finally { st.ocupado = false; }
+  }
+  function ligar() { if (!timer) timer = setIntervalo(() => { for (const id of [...est.keys()]) tick(id).catch(() => { /* */ }); if (![...est.values()].some(s => !s.fim)) desligar(); }, INTERVALO); }
+  function desligar() { if (timer) { limparIntervalo(timer); timer = null; } }
+
+  return {
+    // começa (ou recomeça) a conexão automática de uma conexão
+    iniciar(conId, { tvid, senha }) {
+      conId = String(conId || '').slice(0, 40); tvid = String(tvid || '').replace(/\D/g, '');
+      if (!conId || tvid.length < 8 || tvid.length > 12) return false;
+      const t = agora();
+      est.set(conId, { tvid, senha: String(senha || '').slice(0, 100), prazo: t + PRAZO, limite: t + PRAZO_MAXIMO, conectou: false, tConectou: 0, logons: 0, fim: false, ocupado: false, ultimo: '' });
+      registrar(conId.slice(0, 8) + ' início da conexão automática');
+      ligar(); return true;
+    },
+    // a página carregou de novo (ex.: depois do login): dá mais tempo se ainda não terminou
+    renovar(conId) { const st = est.get(conId); if (st && !st.fim) st.prazo = Math.min(Math.max(st.prazo, agora() + PRAZO), st.limite); },
+    parar(conId) { est.delete(conId); if (![...est.values()].some(s => !s.fim)) desligar(); },
+    pararTodas() { est.clear(); desligar(); },
+    estado(conId) { const st = est.get(conId); return st ? { fim: st.fim, conectou: st.conectou, logons: st.logons } : null; },
+    tick,
+  };
+}
+
+module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA };

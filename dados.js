@@ -12,7 +12,7 @@ const MANTER_BACKUPS = 14;
 
 let pasta = '', arq = '';
 
-const vazio = () => ({ versaoDados: 1, lojas: [], historico: [], config: { urlWebClient: URL_PADRAO, senhaPadrao: SENHA_PADRAO, sessaoEmAba: true }, ui: { sel: null, filtro: 'todas' } });
+const vazio = () => ({ versaoDados: 1, lojas: [], historico: [], config: { urlWebClient: URL_PADRAO, senhaPadrao: SENHA_PADRAO, sessaoEmAba: true, conexaoAuto: true }, ui: { sel: null, filtro: 'todas' } });
 const novoId = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36);
 const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 
@@ -48,6 +48,7 @@ function normalizar(d) {
   o.config.urlWebClient = urlTeamViewerOk(u) ? String(u) : URL_PADRAO;
   if (d.config && typeof d.config.senhaPadrao === 'string') o.config.senhaPadrao = str(d.config.senhaPadrao, 100);
   o.config.sessaoEmAba = !(d.config && d.config.sessaoEmAba === false);   // padrão: sessão remota dentro da aba
+  o.config.conexaoAuto = !(d.config && d.config.conexaoAuto === false);   // padrão: preencher ID e senha sozinho
   const ui = d.ui || {};
   o.ui = { sel: str(ui.sel, 40) || null, filtro: FILTROS.includes(ui.filtro) ? ui.filtro : 'todas' };
   return o;
