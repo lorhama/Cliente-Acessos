@@ -36,7 +36,7 @@ if (!app.requestSingleInstanceLock()) {
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const ok = url === 'about:blank' || (ehHttps(url) && (HOSTS_OK.test(hostDe(url)) || HOSTS_LOGIN.test(hostDe(url))));
       if (!ok) { if (ehHttps(url)) shell.openExternal(url); return { action: 'deny' }; }
-      const conId = embutidor.conDe(wc.id);
+      const conId = embutidor.dono(wc.id);   // aba principal: a conexão da vez; janela da sessão: a conexão dela
       if (sessaoEmAba && conId && typeof WebContentsView === 'function' && disposition !== 'background-tab') {
         return { action: 'allow', createWindow: options => {
           try { return embutidor.novoPopup(conId, options); }
@@ -46,12 +46,16 @@ if (!app.requestSingleInstanceLock()) {
       return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 560, height: 720 } };
     });
     // a conexão automática acompanha as páginas da conexão: ao carregar de novo (ex.: depois do login) ela ganha mais tempo
-    wc.on('did-finish-load', () => { const c = embutidor.conDe(wc.id); if (c) auto.renovar(c); });
-    // janela separada (opção desligada ou falha ao embutir): também pertence à conexão da aba que a abriu
-    wc.on('did-create-window', w => { try { const c = embutidor.conDe(wc.id); if (c && w && w.webContents) embutidor.registrar(c, w.webContents.id); } catch (e) { /* */ } });
+    wc.on('did-finish-load', () => { const c = embutidor.dono(wc.id); if (c) auto.renovar(c); });
+    // janela separada (opção desligada ou falha ao embutir): também pertence à conexão que a abriu
+    wc.on('did-create-window', w => { try { const c = embutidor.dono(wc.id); if (c && w && w.webContents) embutidor.registrar(c, w.webContents.id); } catch (e) { /* */ } });
   }
+  const enviar = (canal, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(canal, ...args); };
   const embutidor = embutir.criar({
     WebContentsView, janela: () => win, zoom: () => (win && !win.isDestroyed() ? win.webContents.getZoomFactor() : 1), aoCriar: tratarJanelas,
+    // a próxima janela que a aba principal abrir é da conexão que está conectando; sem conexão automática, da aba da frente que ainda não tem sessão
+    vez: () => auto.ativa() || embutidor.frenteSemSessao(),
+    aoMudar: (conId, n) => enviar('sessao:popups', conId, n),
   });
   setInterval(() => embutidor.ajustar(), 1000);   // recolhe a janela da sessão quando o TeamViewer a fecha
 
@@ -64,10 +68,12 @@ if (!app.requestSingleInstanceLock()) {
     } catch (e) { /* */ }
   }
   const auto = autoconectar.criar({
-    contextos: conId => embutidor.idsDe(conId).map(id => { try { return webContents.fromId(id); } catch (e) { return null; } }).filter(w => w && !w.isDestroyed()),
+    // a aba principal (única) e as janelas que a conexão já abriu
+    contextos: conId => [embutidor.principalId(), ...embutidor.idsDe(conId)].filter(id => id != null).map(id => { try { return webContents.fromId(id); } catch (e) { return null; } }).filter(w => w && !w.isDestroyed()),
+    temSessao: conId => embutidor.idsDe(conId).length > 0,
     executar: (wc, codigo) => wc.executeJavaScriptInIsolatedWorld(autoconectar.MUNDO, [{ code: codigo }]),
     digitar: async (wc, texto) => { wc.focus(); await wc.insertText(texto); },
-    avisar: (conId, estado, texto) => { if (win && !win.isDestroyed()) win.webContents.send('sessao:auto', conId, estado, texto); },
+    avisar: (conId, estado, texto) => enviar('sessao:auto', conId, estado, texto),
     log: registrarAuto,
   });
 
@@ -127,11 +133,15 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.handle('dados:salvar', (e, d) => confiavel(e) ? dados.salvar(d) : { ok: false });
   ipcMain.on('dados:salvar-sync', (e, d) => { e.returnValue = confiavel(e) ? dados.salvar(d) : { ok: false }; });
   ipcMain.handle('copiar', (e, t) => { if (confiavel(e)) clipboard.writeText(String(t == null ? '' : t).slice(0, 200)); return true; });
-  // Sessão dentro da aba: a tela informa a aba da conexão (webview), qual aba está na frente e onde fica o palco
-  ipcMain.on('sessao:webview', (e, conId, wcId) => {
+  // Sessão dentro da aba: a tela informa a aba principal do Web Client (webview única), qual aba está na frente e onde fica o palco
+  ipcMain.on('sessao:principal', (e, wcId) => {
     if (!confiavel(e)) return;
+    if (wcId == null) { embutidor.principal(null); return; }
     const g = webContents.fromId(Number(wcId));
-    if (g && !g.isDestroyed() && g.getType() === 'webview' && win && g.hostWebContents === win.webContents) embutidor.registrar(conId, g.id);
+    if (g && !g.isDestroyed() && g.getType() === 'webview' && win && g.hostWebContents === win.webContents) {
+      embutidor.principal(g.id);
+      g.once('destroyed', () => { if (embutidor.principalId() === g.id) embutidor.principal(null); });
+    }
   });
   ipcMain.on('sessao:palco', (e, p) => { if (confiavel(e)) embutidor.palco(p); });
   ipcMain.on('sessao:modal', (e, aberto) => { if (confiavel(e)) embutidor.modal(aberto); });

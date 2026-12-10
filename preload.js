@@ -11,7 +11,8 @@ contextBridge.exposeInMainWorld('acessosApi', {
   copiarSenha: t => ipcRenderer.invoke('copiar-senha', t),
   sairContaTV: () => ipcRenderer.invoke('tv:sair'),
   // sessão remota dentro da aba (ver embutir.js)
-  registrarWebview: (conId, wcId) => ipcRenderer.send('sessao:webview', conId, wcId),
+  registrarPrincipal: wcId => ipcRenderer.send('sessao:principal', wcId),
+  aoPopups: cb => ipcRenderer.on('sessao:popups', (_e, conId, n) => cb(conId, n)),
   palco: p => ipcRenderer.send('sessao:palco', p),
   modal: aberto => ipcRenderer.send('sessao:modal', !!aberto),
   sessaoFechada: (conId, tudo) => ipcRenderer.send('sessao:fechada', conId, !!tudo),

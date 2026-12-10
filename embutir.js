@@ -3,14 +3,22 @@
 // (window.open). Em vez de deixar o Windows criar uma janela separada, essa janela vira uma WebContentsView presa à janela principal,
 // posicionada exatamente sobre a área da aba da conexão (o "palco"). Cada conexão tem a sua aba, então cada sessão fica na sua aba.
 //
+// O Web Client do TeamViewer só aceita várias sessões ao mesmo tempo a partir de UMA aba principal: se uma segunda aba principal abre no
+// mesmo perfil, as sessões da primeira caem com "A aba principal foi fechada". Por isso existe uma única aba principal (principal(wcId));
+// as janelas que ela abre pertencem à conexão da "vez" (vez()): a que está conectando agora, ou a aba da frente que ainda não tem sessão.
+//
 // A lógica fica aqui, separada do main.js, para ser testada sem o Electron (ver test/testes.js).
 // Dependências recebidas por parâmetro:
 //   WebContentsView  classe do Electron
 //   janela()         devolve a janela principal (BrowserWindow) ou null
 //   zoom()           fator de zoom da página principal (o palco chega em pixels CSS; a view usa pixels da janela)
 //   aoCriar(wc)      chamado com o webContents de cada janela embutida (para tratar janelas abertas por ela)
-function criar({ WebContentsView, janela, zoom, aoCriar }) {
-  const conDe = new Map();    // id do webContents (webview da aba ou janela embutida) -> id da conexão
+//   vez()            id da conexão dona da próxima janela que a aba principal abrir (ou null)
+//   aoMudar(conId,n) chamado quando muda o número de janelas embutidas da conexão (n=0: a sessão acabou)
+function criar({ WebContentsView, janela, zoom, aoCriar, vez, aoMudar }) {
+  const conDe = new Map();    // id do webContents (janela embutida ou separada) -> id da conexão
+  const avisadas = new Map(); // id da conexão -> quantas janelas já foram avisadas a aoMudar
+  let principalId = null;     // webContents da aba principal do Web Client (única)
   const popups = new Map();   // id da conexão -> [WebContentsView] (a última é a que aparece)
   let palco = { conId: null, x: 0, y: 0, w: 0, h: 0 };
   let modal = false;          // janela de diálogo aberta na tela principal: esconde a sessão para não ficar por cima dela
@@ -27,8 +35,19 @@ function criar({ WebContentsView, janela, zoom, aoCriar }) {
     }
   }
 
+  function notificar() {
+    if (!aoMudar) return;
+    for (const c of new Set([...popups.keys(), ...avisadas.keys()])) {
+      const n = (popups.get(c) || []).length;
+      if ((avisadas.get(c) || 0) === n) continue;
+      if (n) avisadas.set(c, n); else avisadas.delete(c);
+      try { aoMudar(c, n); } catch (e) { /* a tela pode ter fechado */ }
+    }
+  }
+
   function ajustar() {
     limparMortos();
+    notificar();
     const w = win(); if (!w) return;
     const z = Number(zoom && zoom()) || 1;
     for (const [conId, lista] of popups) {
@@ -43,9 +62,19 @@ function criar({ WebContentsView, janela, zoom, aoCriar }) {
   }
 
   return {
-    // a aba (webview) da conexão avisa o seu webContents; janelas abertas por ela herdam a conexão
+    // a aba principal do Web Client (única, compartilhada por todas as conexões); null quando ela sai
+    principal(wcId) { principalId = Number.isInteger(wcId) ? wcId : null; },
+    principalId: () => principalId,
+    // registra uma janela (aberta pela aba principal ou por outra janela) como pertencente à conexão
     registrar(conId, wcId) { conId = String(conId || '').slice(0, 40); if (conId && Number.isInteger(wcId)) conDe.set(wcId, conId); },
     conDe(wcId) { return conDe.get(wcId) || null; },
+    // conexão dona do que a página abrir: a da vez (aba principal) ou a conexão da janela que abriu
+    dono(wcId) {
+      if (wcId === principalId) { let v = null; try { v = vez && vez(); } catch (e) { /* */ } return v ? String(v).slice(0, 40) : null; }
+      return conDe.get(wcId) || null;
+    },
+    // conexão da aba que está na frente, se ela ainda não tem sessão (conexão manual: o ID foi colado na aba principal)
+    frenteSemSessao() { const c = palco.conId; return c && !(popups.get(c) || []).length ? c : null; },
     // ids dos webContents da conexão: a aba (primeiro) e as janelas que ela abriu
     idsDe(conId) { conId = String(conId || '').slice(0, 40); return [...conDe].filter(([, c]) => c === conId).map(([id]) => id); },
 

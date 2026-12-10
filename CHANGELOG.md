@@ -1,5 +1,11 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.7 — 09/12/2026
+- Correção: Conectar todos: as sessões já feitas não caem mais quando o programa conecta as outras (aparecia “A aba principal foi fechada!”). Agora existe uma única aba do TeamViewer, igual ao Web Client no navegador, e as conexões são feitas uma de cada vez, cada sessão na sua aba.
+- Melhoria: Nova aba “TeamViewer principal” (mantém todas as sessões abertas; não feche). Conexões que esperam mostram “Na fila”.
+- Melhoria: Botão “Reconectar” em cada conexão: refaz só aquela sessão sem mexer nas outras (substitui “Tentar de novo” e “Recarregar”).
+- Melhoria: Quando o TeamViewer encerra uma sessão, a aba avisa “Sessão encerrada” e dá para reconectar.
+
 ## 1.0.6 — 09/12/2026
 - Melhoria: Conectar sozinho: ao abrir a aba, o programa preenche o ID no Web Client, clica em Conectar e digita a senha salva da conexão (uma vez só, e só no TeamViewer). Dá para desligar em Configurações; o botão “Tentar de novo” na faixa da sessão repete.
 - Melhoria: Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado.

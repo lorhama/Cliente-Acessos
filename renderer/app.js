@@ -12,8 +12,9 @@ const FASES = { ocioso: 'Pronto', baixando: 'Baixando a nova versão…', confer
 
 let D = null;                 // dados (lojas, historico, config, ui)
 let info = { versao: '', pasta: '', empacotado: false };
-const sessoes = new Map();    // conId -> { conId, lojaId, apelido, tvid, wv, histId, inicio }
-const abaDaLoja = {};         // lojaId -> 'lista' | 'hist' | conId
+const sessoes = new Map();    // conId -> { conId, lojaId, apelido, tvid, histId, inicio, estado, autoTxt, popups, tevePopup, pendente }
+let principal = null;         // { wv, pronta }: a ÚNICA aba principal do Web Client; todas as sessões saem dela (ver garantirPrincipal)
+const abaDaLoja = {};         // lojaId -> 'lista' | 'hist' | 'principal' | conId
 let editLoja = null, editCon = null, pollUpd = null;
 
 // ---------- utilidades ----------
@@ -47,7 +48,13 @@ const abertasDaLoja = id => [...sessoes.values()].filter(s => s.lojaId === id);
 function abaAtual() {
   const l = lojaAtual(); if (!l) return 'lista';
   const a = abaDaLoja[l.id] || 'lista';
-  return (a === 'lista' || a === 'hist' || sessoes.has(a)) ? a : 'lista';
+  return (a === 'lista' || a === 'hist' || (a === 'principal' && principal) || sessoes.has(a)) ? a : 'lista';
+}
+// O que a aba de uma conexão mostra: a sessão remota (janela embutida), a fila/aviso, ou o Web Client principal (conectando ou manual)
+function modoDaAba(s) {
+  if (s.popups > 0) return 'sessao';
+  if (s.estado === 'fila' || s.estado === 'encerrada') return 'espera';
+  return 'principal';
 }
 let tt = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 4200); }
@@ -106,6 +113,7 @@ function renderAbas() {
   const a = abaAtual();
   box.append(h('button', { class: 'aba' + (a === 'lista' ? ' ativa' : ''), type: 'button', onclick: () => irAba('lista') }, 'Conexões (' + l.conexoes.length + ')'));
   box.append(h('button', { class: 'aba' + (a === 'hist' ? ' ativa' : ''), type: 'button', onclick: () => irAba('hist') }, 'Histórico'));
+  if (principal) box.append(h('button', { class: 'aba' + (a === 'principal' ? ' ativa' : ''), type: 'button', onclick: () => irAba('principal'), title: 'O Web Client do TeamViewer que mantém todas as sessões abertas' }, 'TeamViewer principal'));
   abertasDaLoja(l.id).forEach(s => box.append(
     h('div', { class: 'aba' + (a === s.conId ? ' ativa' : ''), role: 'tab', tabindex: '0', onclick: () => irAba(s.conId) },
       h('span', { class: 'pt' }), s.apelido + ' · ' + fmtId(s.tvid),
@@ -114,17 +122,25 @@ function renderAbas() {
 function irAba(a) { const l = lojaAtual(); if (!l) return; abaDaLoja[l.id] = a; render(); }
 function renderFaixa() {
   const f = $('faixa'); f.replaceChildren();
-  const s = sessoes.get(abaAtual()), l = lojaAtual();
+  const l = lojaAtual();
+  if (l && principal && abaAtual() === 'principal') {
+    f.hidden = false;
+    f.append(h('span', null, h('b', null, 'Aba principal do TeamViewer.'), ' Ela mantém todas as sessões abertas: se for recarregada, todas acabam.'),
+      h('span', { class: 'espaco' }),
+      h('button', { class: 'btn danger', type: 'button', onclick: recarregarPrincipal }, 'Recarregar'));
+    return;
+  }
+  const s = sessoes.get(abaAtual());
   f.hidden = !s || !l;
   if (!s || !l) return;
+  const c = l.conexoes.find(x => x.id === s.conId);
   f.append(
     h('span', null, 'Sessão ', h('b', null, s.apelido), ' · ID ', h('b', null, fmtId(s.tvid)), ' · aberta há ', h('b', { id: 'tempo' }, fmtCron(Date.now() - s.inicio))),
     h('span', { class: 'espaco' }),
     h('span', { class: 'auto', 'data-auto': s.conId }, s.autoTxt || TEXTO_MANUAL),
-    D.config.conexaoAuto !== false ? h('button', { class: 'btn', type: 'button', onclick: () => iniciarAuto(s), title: 'Preenche o ID e a senha de novo' }, 'Tentar de novo') : null,
+    h('button', { class: 'btn', type: 'button', onclick: () => reconectar(s), title: 'Encerra a sessão desta conexão (se houver) e conecta de novo' }, 'Reconectar'),
     h('button', { class: 'btn', type: 'button', onclick: () => copiarId(s.tvid) }, 'Copiar ID'),
-    h('button', { class: 'btn', type: 'button', onclick: () => copiarSenha(l.conexoes.find(x => x.id === s.conId)), disabled: !((l.conexoes.find(x => x.id === s.conId) || {}).senha) }, 'Copiar senha'),
-    h('button', { class: 'btn', type: 'button', onclick: () => recarregar(s) }, 'Recarregar'),
+    h('button', { class: 'btn', type: 'button', onclick: () => copiarSenha(c), disabled: !(c && c.senha) }, 'Copiar senha'),
     h('button', { class: 'btn danger', type: 'button', onclick: () => fecharSessao(s.conId, true) }, 'Fechar sessão'));
 }
 setInterval(() => { const s = sessoes.get(abaAtual()), t = $('tempo'); if (s && t) t.textContent = fmtCron(Date.now() - s.inicio); }, 1000);
@@ -134,6 +150,7 @@ function renderViews() {
   const l = lojaAtual(), a = abaAtual();
   $('viewLista').hidden = !!l && a !== 'lista';
   $('viewHist').hidden = !(l && a === 'hist');
+  renderEspera(l, a);
   const v = $('viewLista'); v.replaceChildren();
   if (!l) {
     v.append(h('div', { class: 'vazio' }, h('h3', null, D.lojas.length ? 'Nenhuma loja selecionada' : 'Nenhuma loja cadastrada'),
@@ -190,10 +207,26 @@ function limparHist(l) {
 }
 
 // ---------- palco: mostra só a sessão da aba ativa ----------
+// O Web Client principal (webview) aparece na aba "TeamViewer principal" e na aba da conexão que ainda está conectando (ou em modo manual).
+// A sessão remota de cada conexão é uma janela embutida que o programa posiciona sobre o palco (ver enviarPalco).
 function atualizarPalco() {
-  const l = lojaAtual(), a = abaAtual();
-  sessoes.forEach(s => { s.wv.classList.toggle('visivel', !!l && s.lojaId === l.id && a === s.conId); });
+  if (!principal) return;
+  const l = lojaAtual(), a = abaAtual(), s = sessoes.get(a);
+  const ver = !!l && (a === 'principal' || (!!s && s.lojaId === l.id && modoDaAba(s) === 'principal'));
+  principal.wv.classList.toggle('visivel', ver);
 }
+// Aba "na fila" ou "sessão encerrada": aviso no lugar da sessão
+function renderEspera(l, a) {
+  const v = $('viewEspera'); v.replaceChildren();
+  const s = l ? sessoes.get(a) : null;
+  v.hidden = !(s && s.lojaId === l.id && modoDaAba(s) === 'espera');
+  if (v.hidden) return;
+  const fila = s.estado === 'fila';
+  v.append(h('div', { class: 'vazio' }, h('h3', null, fila ? 'Na fila para conectar' : 'Sessão encerrada'),
+    h('div', null, s.autoTxt || (fila ? TEXTOS_FILA : 'A sessão desta conexão acabou. Use “Reconectar” para abrir de novo.')),
+    h('p', null, h('button', { class: 'btn', type: 'button', onclick: () => irAba('principal') }, 'Ver o TeamViewer principal'))));
+}
+const TEXTOS_FILA = 'O TeamViewer conecta uma sessão por vez; começo assim que a conexão da frente terminar.';
 function render() {
   renderChips(); renderLista(); renderTopo(); renderAbas(); renderFaixa(); renderViews(); atualizarPalco();
   requestAnimationFrame(enviarPalco);
@@ -203,7 +236,7 @@ let ultimoPalco = '';
 function enviarPalco() {
   if (!D) return;   // os dados ainda estão carregando
   const l = lojaAtual(), s = l ? sessoes.get(abaAtual()) : null, r = $('stage').getBoundingClientRect();
-  const p = { conId: s ? s.conId : null, x: r.left, y: r.top, w: r.width, h: r.height };
+  const p = { conId: s && s.lojaId === l.id ? s.conId : null, x: r.left, y: r.top, w: r.width, h: r.height };
   const k = JSON.stringify(p); if (k === ultimoPalco) return; ultimoPalco = k;
   api.palco(p);
 }
@@ -226,31 +259,54 @@ function atualizarAutoTxt(s) { const el = document.querySelector('[data-auto="' 
 // Conexão automática: o programa preenche o ID, clica em Conectar e digita a senha salva (ver autoconectar.js). Usa os dados atuais da conexão.
 function iniciarAuto(s) {
   const c = conDaSessao(s);
-  if (!c || D.config.conexaoAuto === false) { s.autoTxt = ''; atualizarAutoTxt(s); return; }
-  s.autoTxt = 'Preparando a conexão automática…'; atualizarAutoTxt(s);
+  if (!c || D.config.conexaoAuto === false) { s.estado = ''; s.autoTxt = ''; atualizarAutoTxt(s); return; }
+  s.estado = 'preparando'; s.autoTxt = 'Preparando a conexão automática…'; atualizarAutoTxt(s);
   api.autoConectar(c.id, c.tvid, c.senha || '');
 }
-function criarSessao(l, c) {
+// A aba principal do Web Client é UMA só para todas as conexões: o TeamViewer só mantém várias sessões ao mesmo tempo quando todas saem
+// da mesma aba principal (uma segunda aba principal derruba as sessões da primeira: "A aba principal foi fechada!").
+function garantirPrincipal() {
+  if (principal) return principal;
   const wv = document.createElement('webview');
-  wv.className = 'sessao';
-  wv.setAttribute('partition', 'persist:teamviewer');   // mesmo login em todas as abas e entre aberturas do programa
+  wv.className = 'sessao principal';
+  wv.setAttribute('partition', 'persist:teamviewer');   // mesmo login entre as aberturas do programa
   wv.setAttribute('allowpopups', '');
   wv.addEventListener('did-fail-load', e => { if (e.isMainFrame && e.errorCode !== -3) toast('Não foi possível carregar o Web Client (' + (e.errorDescription || 'erro') + '). Confira a internet.'); });
-  wv.addEventListener('render-process-gone', () => toast('A aba da sessão ' + c.apelido + ' parou de responder. Use “Recarregar”.'));
+  wv.addEventListener('render-process-gone', () => toast('A aba principal do TeamViewer parou de responder; as sessões abertas podem ter acabado. Use “Reconectar” em cada conexão.'));
   // o endereço precisa estar definido ANTES de entrar na tela: é nesse momento que o programa confere partição e endereço
   wv.setAttribute('src', urlOk(D.config.urlWebClient) ? D.config.urlWebClient : URL_PADRAO);
-  const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, wv, histId: '', inicio: Date.now(), registrada: false };
-  // quando a aba carrega, o programa fica sabendo qual conexão ela é (as janelas que ela abrir, como a sessão remota, ficam nesta aba)
+  const p = principal = { wv, pronta: false };
+  // quando a aba principal carrega, o programa fica sabendo qual é ela (as janelas que ela abrir, como as sessões remotas, vão para as abas)
   wv.addEventListener('dom-ready', () => {
-    if (s.registrada) return;
-    try { api.registrarWebview(c.id, wv.getWebContentsId()); s.registrada = true; } catch (e) { return; /* tenta de novo no próximo carregamento */ }
-    iniciarAuto(s);   // a aba já está registrada: preenche ID e senha sozinho
+    if (p.pronta || principal !== p) return;
+    try { api.registrarPrincipal(wv.getWebContentsId()); p.pronta = true; } catch (e) { return; /* tenta de novo no próximo carregamento */ }
+    sessoes.forEach(s => { if (s.pendente) { s.pendente = false; iniciarAuto(s); } });   // na ordem em que as abas foram abertas
   });
   $('stage').append(wv);
+  return p;
+}
+function tirarPrincipalSeSobrou() {
+  if (sessoes.size || !principal) return;
+  try { principal.wv.remove(); } catch (e) { /* */ }
+  principal = null; api.registrarPrincipal(null);
+}
+function recarregarPrincipal() {
+  if (!principal) return;
+  if (sessoes.size && !confirm('Recarregar a aba principal encerra TODAS as sessões abertas. Continuar?')) return;
+  sessoes.forEach(s => { api.sessaoFechada(s.conId, false); s.popups = 0; s.tevePopup = false; s.estado = ''; s.autoTxt = ''; });
+  try { principal.wv.reload(); } catch (e) { toast('Não foi possível recarregar agora.'); return; }
+  sessoes.forEach(s => { s.pendente = true; });
+  principal.pronta = false;   // quando a página carregar de novo, as conexões entram na fila outra vez
+  render();
+}
+function criarSessao(l, c) {
+  const s = { conId: c.id, lojaId: l.id, apelido: c.apelido, tvid: c.tvid, histId: '', inicio: Date.now(), estado: '', autoTxt: '', popups: 0, tevePopup: false, pendente: false };
+  const p = garantirPrincipal();
   const hist = { id: novoId(), lojaId: l.id, conId: c.id, apelido: c.apelido, inicio: new Date().toISOString(), fim: '' };
   D.historico.push(hist);
   s.histId = hist.id;
   sessoes.set(c.id, s);
+  if (p.pronta) iniciarAuto(s); else s.pendente = true;   // a fila anda na ordem em que as conexões foram abertas
   return s;
 }
 function abrirSessao(l, c, quieto) {
@@ -267,22 +323,28 @@ function conectarTodos(l) {
   const novas = abertasDaLoja(l.id).length - antes;
   if (novas) { copiarId(l.conexoes[0].tvid); abaDaLoja[l.id] = l.conexoes[0].id; }
   persistir(); render();
-  toast(novas + ' sessão(ões) aberta(s). ' + (D.config.conexaoAuto !== false ? 'O programa preenche o ID e a senha em cada aba.' : 'Em cada aba use “Copiar ID” e cole no Web Client.'));
+  toast(novas + ' sessão(ões) aberta(s). ' + (D.config.conexaoAuto !== false
+    ? 'Conecto uma de cada vez; as outras esperam na fila. O TeamViewer pode limitar as sessões abertas juntas (em muitas licenças, 3).'
+    : 'Em cada aba use “Copiar ID” e cole no Web Client.'));
 }
 function fecharSessao(conId, perguntar) {
   const s = sessoes.get(conId); if (!s) return;
   if (perguntar && !confirm('Fechar a sessão “' + s.apelido + '”? A conexão com o computador do cliente será encerrada.')) return;
   const hh = D.historico.find(x => x.id === s.histId); if (hh) hh.fim = new Date().toISOString();
-  try { s.wv.remove(); } catch (e) { /* */ }
-  api.sessaoFechada(conId, true);   // fecha também a sessão remota embutida dessa aba
+  api.sessaoFechada(conId, true);   // fecha a sessão remota embutida dessa aba e tira a conexão da fila
   sessoes.delete(conId);
+  tirarPrincipalSeSobrou();         // a última sessão fechada: a aba principal também sai
   if (abaDaLoja[s.lojaId] === conId) abaDaLoja[s.lojaId] = 'lista';
   persistir(); render();
 }
-function recarregar(s) {
-  if (!confirm('Recarregar a página encerra a conexão com o cliente. Continuar?')) return;
+// Conecta de novo só esta conexão: encerra a sessão dela (se houver) e volta para a fila. As outras sessões continuam como estão.
+function reconectar(s) {
+  if (!conDaSessao(s)) return;
+  if (s.popups > 0 && !confirm('Encerrar a sessão “' + s.apelido + '” e conectar de novo?')) return;
   api.sessaoFechada(s.conId, false);
-  try { s.wv.reload(); iniciarAuto(s); } catch (e) { toast('Não foi possível recarregar agora.'); }
+  s.popups = 0; s.tevePopup = false; s.estado = ''; s.autoTxt = '';
+  if (principal && principal.pronta) iniciarAuto(s); else s.pendente = true;
+  render();
 }
 
 // ---------- lojas e conexões (janelas) ----------
@@ -429,7 +491,7 @@ document.addEventListener('click', e => {
     case 'fechar': { const d = a.closest('dialog'); if (d) d.close(); clearInterval(pollUpd); break; }
     case 'salvar-url': salvarUrl($('urlWeb').value.trim()); break;
     case 'url-padrao': salvarUrl(URL_PADRAO); break;
-    case 'sair-tv': if (confirm('Apagar o login do TeamViewer guardado neste programa? As abas abertas voltam a pedir o login.')) api.sairContaTV().then(() => toast('Login do TeamViewer apagado. Use “Recarregar” nas abas abertas para entrar de novo.')); break;
+    case 'sair-tv': if (confirm('Apagar o login do TeamViewer guardado neste programa? As abas abertas voltam a pedir o login.')) api.sairContaTV().then(() => toast('Login do TeamViewer apagado. Use “Recarregar” na aba “TeamViewer principal” para entrar de novo.')); break;
     case 'ver-senha': { const id = a.dataset.alvo; mostrarSenha(id, $(id).type === 'password'); break; }
     case 'salvar-senha-padrao': D.config.senhaPadrao = $('senhaPadrao').value.trim(); persistir(); toast(D.config.senhaPadrao ? 'Senha padrão salva. Já vem preenchida nas novas conexões.' : 'Senha padrão apagada. As novas conexões vão sem senha sugerida.'); break;
     case 'backup': backupAgora(); break;
@@ -437,7 +499,7 @@ document.addEventListener('click', e => {
   }
 });
 $('busca').addEventListener('input', renderLista);
-$('conexaoAuto').addEventListener('change', e => { D.config.conexaoAuto = e.target.checked; persistir(); api.configAuto(e.target.checked); renderFaixa(); toast(e.target.checked ? 'Conexão automática ligada: o programa preenche o ID e a senha.' : 'Conexão automática desligada: use “Copiar ID” e “Copiar senha”.'); });
+$('conexaoAuto').addEventListener('change', e => { D.config.conexaoAuto = e.target.checked; persistir(); api.configAuto(e.target.checked); if (!e.target.checked) sessoes.forEach(x => { if (x.estado !== 'encerrada') { x.estado = ''; x.autoTxt = ''; } }); render(); toast(e.target.checked ? 'Conexão automática ligada: o programa preenche o ID e a senha.' : 'Conexão automática desligada: use “Copiar ID” e “Copiar senha”.'); });
 $('sessaoEmAba').addEventListener('change', e => { D.config.sessaoEmAba = e.target.checked; persistir(); api.configSessaoEmAba(e.target.checked); toast(e.target.checked ? 'As próximas sessões remotas abrem dentro da aba.' : 'As próximas sessões remotas abrem em janela separada.'); });
 window.addEventListener('beforeunload', () => {
   const agora = new Date().toISOString();
@@ -455,7 +517,20 @@ window.addEventListener('beforeunload', () => {
   $('versao').textContent = 'Versão ' + info.versao;
   api.configSessaoEmAba(D.config.sessaoEmAba !== false);
   api.configAuto(D.config.conexaoAuto !== false);
-  api.aoAuto((conId, _estado, texto) => { const s = sessoes.get(conId); if (!s) return; s.autoTxt = texto; atualizarAutoTxt(s); });
+  // andamento da conexão automática (fila, ID, senha...); mudou o que a aba mostra? redesenha
+  api.aoAuto((conId, estado, texto) => {
+    const s = sessoes.get(conId); if (!s || s.estado === 'encerrada') return;
+    const antes = modoDaAba(s); s.estado = estado; s.autoTxt = texto; atualizarAutoTxt(s);
+    if (modoDaAba(s) !== antes || modoDaAba(s) === 'espera') render();
+  });
+  // a sessão remota da conexão abriu (n>0) ou acabou (n=0): a aba troca entre a sessão e o aviso
+  api.aoPopups((conId, n) => {
+    const s = sessoes.get(conId); if (!s) return;
+    s.popups = n;
+    if (n > 0) s.tevePopup = true;
+    else if (s.tevePopup) { s.estado = 'encerrada'; s.autoTxt = 'A sessão desta conexão foi encerrada. Use “Reconectar” para abrir de novo.'; }
+    render();
+  });
   render();
   api.aoMenu(acao => { ({ backup: backupAgora, atualizacao: () => abrirUpd(true), novidades: abrirNovidades, sobre: abrirSobre,
     'embutir-falhou': () => { D.config.sessaoEmAba = false; persistir(); toast('Não foi possível abrir a sessão dentro da aba. Clique em Conectar de novo: ela vai abrir em janela separada (dá para trocar em Configurações).'); } })[acao]?.(); });

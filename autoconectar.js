@@ -2,6 +2,10 @@
 // Conexão automática: depois que a aba abre o Web Client do TeamViewer, o programa preenche o ID, clica em "Conectar" e, quando o
 // TeamViewer pede a senha do computador do cliente, digita a senha salva na conexão.
 //
+// Várias conexões ("Conectar todos"): o Web Client tem UMA aba principal, compartilhada. As conexões entram numa fila e são feitas UMA POR
+// VEZ nessa aba: preenche o ID, clica em Conectar, envia a senha; a janela da sessão que o TeamViewer abre vira a aba daquela conexão
+// (ver embutir.js) e só então a próxima conexão começa. Assim as sessões convivem, como no aplicativo de desktop.
+//
 // Como funciona: a cada ~0,6 s o programa roda o PASSO (abaixo) dentro da página do TeamViewer. O PASSO é um "mundo isolado": a página não
 // enxerga as variáveis dele (a senha não fica ao alcance do código da página). Ele devolve o que fez/viu e o programa decide o próximo passo.
 //
@@ -18,12 +22,16 @@ const INTERVALO = 600;            // ms entre as tentativas
 const PRAZO = 120000;             // ms que o programa insiste (renova quando a página carrega ou quando espera o login)
 const PRAZO_MAXIMO = 600000;      // teto de espera total (ex.: a pessoa demorando para entrar na conta)
 const ESPERA_SEM_SENHA = 30000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído
+const ESPERA_JANELA = 25000;      // depois de terminar, quanto esperar a janela da sessão aparecer antes de passar para a próxima conexão
+const PAUSA_ENTRE = 2500;         // folga entre uma conexão e a próxima
 
-// Roda dentro da página (mundo isolado). Sem variáveis de fora: o texto da função é enviado à página. cfg = { id, digitarId, verSenha, temSenha, senha }
+// Roda dentro da página (mundo isolado). Sem variáveis de fora: o texto da função é enviado à página. cfg = { run, id, digitarId, verSenha, temSenha, senha }
+// run: número da tentativa. A aba principal é a mesma página para todas as conexões; quando o número muda, o andamento da página recomeça.
 function PASSO(cfg) {
   var saida = function (e, extra) { var o = extra || {}; o.e = e; return JSON.stringify(o); };
   try {
-    var S = window.__ca || (window.__ca = { t0: Date.now(), preench: 0, idT: 0, conectou: false, digitouId: false, senhaOk: 0, senhaT: 0, digitouSenha: false, logon: false, diagT: 0 });
+    var S = window.__ca;
+    if (!S || S.run !== cfg.run) S = window.__ca = { run: cfg.run, t0: Date.now(), preench: 0, idT: 0, conectou: false, digitouId: false, senhaOk: 0, senhaT: 0, digitouSenha: false, logon: false, diagT: 0 };
     var host = location.hostname;
     if (!/(^|\.)teamviewer\.com$/i.test(host) || location.protocol !== 'https:') return saida('fora');
     if (/^(account|login|sso|auth|accounts)\./i.test(host)) return saida('login');
@@ -155,6 +163,7 @@ function PASSO(cfg) {
 const codigoPasso = cfg => '(' + PASSO.toString() + ')(' + JSON.stringify(cfg) + ')';
 
 const TEXTOS = {
+  fila: 'Na fila: o TeamViewer conecta uma sessão por vez. Esta é a vez de outra conexão; já chega a sua.',
   procurando: 'Conectando sozinho: procurando o campo de ID no Web Client…',
   login: 'Entre na sua conta do TeamViewer; depois eu preencho o ID e a senha sozinho.',
   id: 'Preenchendo o ID…',
@@ -166,30 +175,75 @@ const TEXTOS = {
   parou: 'Não consegui preencher sozinho. Use “Copiar ID” e “Copiar senha” e cole no Web Client.',
   travou: 'O botão do TeamViewer não liberou. Clique nele você mesmo (ID e senha: “Copiar ID” / “Copiar senha”).',
 };
+// terminou sem ter aberto sessão: não há janela para esperar
+const SEM_JANELA = { parou: 1, travou: 1 };
 
-// criar({ contextos, executar, digitar, avisar, log, agora, setIntervalo, limparIntervalo })
-//   contextos(conId)       páginas (webContents) da conexão: a aba e as janelas que ela abriu
+// criar({ contextos, temSessao, executar, digitar, avisar, log, agora, setIntervalo, limparIntervalo })
+//   contextos(conId)       páginas (webContents) usadas pela conexão: a aba principal e as janelas que a conexão já abriu
+//   temSessao(conId)       true quando a janela da sessão da conexão já existe
 //   executar(ctx, codigo)  roda o código no mundo isolado da página e devolve o texto retornado
 //   digitar(ctx, texto)    digita no campo que a página deixou em foco (só se o preenchimento normal não pegar)
 //   avisar(conId, estado, texto)  mostra o andamento na tela
 //   log(texto)             registro de diagnóstico
-function criar({ contextos, executar, digitar, avisar, log, agora = Date.now, setIntervalo = setInterval, limparIntervalo = clearInterval }) {
-  const est = new Map();   // conId -> andamento
+function criar({ contextos, temSessao = () => true, executar, digitar, avisar, log, agora = Date.now, setIntervalo = setInterval, limparIntervalo = clearInterval }) {
+  const est = new Map();   // conId -> andamento (inclui as que esperam na fila)
+  const fila = [];         // conIds esperando a vez, na ordem
+  let ativa = null;        // conexão que está usando a aba principal agora
+  let naoAntes = 0;        // a próxima conexão só começa depois deste instante
+  let seq = 0;
   let timer = null;
   const registrar = t => { try { if (log) log(t); } catch (e) { /* */ } };
 
   const RANK = { procurando: 0, login: 1, id: 2, conectando: 3, senha: 4 };
-  function dizer(conId, st, estado) {
-    if (st.ultimo === estado) return;
+  function dizer(conId, st, estado, texto) {
+    if (st.ultimo === estado && estado !== 'fila') return;
     // depois do clique em Conectar o andamento só avança (a aba e a janela da sessão respondem na mesma rodada)
     if (st.conectou && RANK[estado] !== undefined && RANK[st.ultimo] !== undefined && RANK[estado] < RANK[st.ultimo]) return;
     st.ultimo = estado;
-    try { avisar(conId, estado, TEXTOS[estado] || ''); } catch (e) { /* */ }
+    try { avisar(conId, estado, texto || TEXTOS[estado] || ''); } catch (e) { /* */ }
   }
-  function terminar(conId, st, estado) { st.fim = true; dizer(conId, st, estado); registrar(conId.slice(0, 8) + ' fim: ' + estado); }
+  function anunciarFila() {
+    fila.forEach((c, i) => {
+      const st = est.get(c); if (!st || st.pos === i + 1) return;
+      st.pos = i + 1;
+      dizer(c, st, 'fila', 'Na fila (' + (i + 1) + 'ª): o TeamViewer conecta uma sessão por vez. Começo assim que a conexão da frente terminar.');
+    });
+  }
+  function liberada(conId, st) {
+    if (SEM_JANELA[st.resultado]) return true;
+    return !!temSessao(conId) || agora() - st.tFim > ESPERA_JANELA;
+  }
+  // passa a vez: a conexão ativa terminou (e a janela da sessão dela já existe) ou foi retirada
+  function avancar() {
+    if (ativa) {
+      const st = est.get(ativa);
+      if (st && (!st.fim || !liberada(ativa, st))) return;
+      ativa = null; naoAntes = agora() + PAUSA_ENTRE;
+    }
+    if (agora() < naoAntes) return;
+    let prox = null, st = null;
+    while (fila.length && !st) { prox = fila.shift(); st = est.get(prox); }
+    if (!st) return;
+    const t = agora();
+    ativa = prox; st.prazo = t + PRAZO; st.limite = t + PRAZO_MAXIMO;
+    registrar(prox.slice(0, 8) + ' vez da conexão');
+    dizer(prox, st, 'procurando'); anunciarFila();
+  }
+  function terminar(conId, st, estado) {
+    st.fim = true; st.tFim = agora(); st.resultado = estado;
+    dizer(conId, st, estado); registrar(conId.slice(0, 8) + ' fim: ' + estado);
+    avancar();
+  }
+  function retirar(conId) {
+    const i = fila.indexOf(conId); if (i >= 0) fila.splice(i, 1);
+    est.delete(conId);
+    if (ativa === conId) { ativa = null; naoAntes = 0; }
+  }
 
   async function tick(conId) {
-    const st = est.get(conId); if (!st || st.fim || st.ocupado) return;
+    const st = est.get(conId);
+    if (conId !== ativa || !st || st.ocupado) return;
+    if (st.fim) { avancar(); return; }
     st.ocupado = true;
     try {
       const t = agora();
@@ -199,7 +253,7 @@ function criar({ contextos, executar, digitar, avisar, log, agora = Date.now, se
         if (st.fim) break;
         let url = ''; try { url = ctx.getURL(); } catch (e) { continue; }
         if (!/^https:/i.test(url) || !HOSTS_OK.test(hostDe(url))) continue;
-        const cfg = { id: st.tvid, digitarId: !st.conectou, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
+        const cfg = { run: st.run, id: st.tvid, digitarId: !st.conectou, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
         let r; try { r = JSON.parse(await executar(ctx, codigoPasso(cfg))); } catch (e) { continue; }   // a página pode estar trocando de tela
         if (!r || !r.e) continue;
         if (r.diag) registrar(conId.slice(0, 8) + ' sem campo de ID; estrutura da página: ' + JSON.stringify(r.diag));
@@ -226,26 +280,35 @@ function criar({ contextos, executar, digitar, avisar, log, agora = Date.now, se
       }
     } finally { st.ocupado = false; }
   }
-  function ligar() { if (!timer) timer = setIntervalo(() => { for (const id of [...est.keys()]) tick(id).catch(() => { /* */ }); if (![...est.values()].some(s => !s.fim)) desligar(); }, INTERVALO); }
+  async function rodada() {
+    avancar();
+    if (ativa) await tick(ativa).catch(() => { /* */ });
+    if (!ativa && !fila.length) desligar();
+  }
+  function ligar() { if (!timer) timer = setIntervalo(() => rodada(), INTERVALO); }
   function desligar() { if (timer) { limparIntervalo(timer); timer = null; } }
 
   return {
-    // começa (ou recomeça) a conexão automática de uma conexão
+    // põe a conexão na fila (ou recomeça a dela). A primeira da fila começa na hora; as outras esperam a vez
     iniciar(conId, { tvid, senha }) {
       conId = String(conId || '').slice(0, 40); tvid = String(tvid || '').replace(/\D/g, '');
       if (!conId || tvid.length < 8 || tvid.length > 12) return false;
-      const t = agora();
-      est.set(conId, { tvid, senha: String(senha || '').slice(0, 100), prazo: t + PRAZO, limite: t + PRAZO_MAXIMO, conectou: false, tConectou: 0, logons: 0, fim: false, ocupado: false, ultimo: '' });
-      registrar(conId.slice(0, 8) + ' início da conexão automática');
-      ligar(); return true;
+      retirar(conId);
+      est.set(conId, { run: ++seq, tvid, senha: String(senha || '').slice(0, 100), prazo: 0, limite: 0, conectou: false, tConectou: 0, logons: 0, fim: false, tFim: 0, resultado: '', ocupado: false, ultimo: '', pos: 0 });
+      fila.push(conId);
+      registrar(conId.slice(0, 8) + ' entrou na fila da conexão automática');
+      avancar(); anunciarFila(); ligar(); return true;
     },
-    // a página carregou de novo (ex.: depois do login): dá mais tempo se ainda não terminou
-    renovar(conId) { const st = est.get(conId); if (st && !st.fim) st.prazo = Math.min(Math.max(st.prazo, agora() + PRAZO), st.limite); },
-    parar(conId) { est.delete(conId); if (![...est.values()].some(s => !s.fim)) desligar(); },
-    pararTodas() { est.clear(); desligar(); },
+    // a página carregou de novo (ex.: depois do login): dá mais tempo à conexão da vez
+    renovar(conId) { const st = est.get(conId); if (st && conId === ativa && !st.fim) st.prazo = Math.min(Math.max(st.prazo, agora() + PRAZO), st.limite); },
+    parar(conId) { retirar(conId); anunciarFila(); avancar(); if (!ativa && !fila.length) desligar(); },
+    pararTodas() { est.clear(); fila.length = 0; ativa = null; naoAntes = 0; desligar(); },
+    // conexão que está usando a aba principal agora (dona da próxima janela de sessão)
+    ativa: () => ativa,
     estado(conId) { const st = est.get(conId); return st ? { fim: st.fim, conectou: st.conectou, logons: st.logons } : null; },
-    tick,
+    posicao(conId) { const i = fila.indexOf(conId); return i < 0 ? 0 : i + 1; },
+    tick, rodada,
   };
 }
 
-module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA };
+module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA, ESPERA_JANELA, PAUSA_ENTRE };

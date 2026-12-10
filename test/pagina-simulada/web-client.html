@@ -10,10 +10,11 @@
 //   modo=sessao     tela de sessão remota (sem campo de ID, com um campo de chat)
 //   modo=loginform  depois do Conectar aparece um formulário de LOGIN (e-mail + senha) em vez do pedido de senha do computador
 //   idioma=en       textos em inglês
+//   reuso=1         depois do logon o pedido de senha some e a página fica pronta para a próxima conexão (a aba principal é uma só)
 const Q = new URLSearchParams(location.search), MODO = Q.get('modo') || 'normal', EN = Q.get('idioma') === 'en';
 const T = EN ? { busca: 'Search and connect', ph: 'Enter partner ID', rot: 'Partner ID', con: 'Connect', tit: 'Enter password', logon: 'Log on', cancel: 'Cancel' }
              : { busca: 'Pesquisar e conectar', ph: 'Insira a ID do usuário final', rot: 'ID do usuário final', con: 'Conectar', tit: 'Insira a senha', logon: 'Fazer logon', cancel: 'Cancelar' };
-window.__estado = { id: '', senha: '' }; window.__cliques = { conectar: 0, logon: 0 }; window.__logon = null; window.__digitado = [];
+window.__estado = { id: '', senha: '' }; window.__cliques = { conectar: 0, logon: 0 }; window.__logon = null; window.__digitado = []; window.__hist = [];
 const nativo = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 function controlado(el, chave, pintar) {
   let rastro = '';
@@ -46,7 +47,11 @@ if (MODO === 'sessao') {
       const d = el('div', { role: 'dialog' }, el('h3', {}, T.tit), senha, el('div', {}, el('button', {}, T.cancel), logon));
       document.body.append(d);
       controlado(senha, 'senha', () => { logon.disabled = !window.__estado.senha; });
-      logon.addEventListener('click', () => { window.__cliques.logon++; window.__logon = window.__estado.senha; d.append(el('p', { id: 'ok' }, 'Conectado')); });
+      logon.addEventListener('click', () => {
+        window.__cliques.logon++; window.__logon = window.__estado.senha; window.__hist.push({ id: window.__estado.id, senha: window.__estado.senha });
+        d.append(el('p', { id: 'ok' }, 'Conectado'));
+        if (Q.get('reuso')) setTimeout(() => { d.remove(); window.__estado.senha = ''; }, 300);
+      });
     }, 400);
   });
 }

@@ -1,18 +1,26 @@
 {
- "versao": "1.0.6",
+ "versao": "1.0.7",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.6.zip",
- "sha256": "05ff5820dbe86e93302101dfd4b33d8558b768a310dbb317366721cc76f7b295",
- "tamanho": 72705,
- "assinatura": "bDo4EmkNB/L7HaOwDlUOttNLQtccrDluJZIWtaBKaXWlp65C3bSIQids5Tl59hmEXpPhoNNFsNNLTettzOlEAA==",
+ "arquivo": "atualizacao-1.0.7.zip",
+ "sha256": "56f0fbcd6cf5b0f347c59b117e7b75e1efc06a3dca7f6af2d98438557bd9fbfd",
+ "tamanho": 76321,
+ "assinatura": "Z9ArbfJzQVqD4Kg+wT/ygzVD3PgsA1VJlOQ9apC6NyW1rmQ/mP25tYSWdg+iB2jC63Bc1kvbmlwEgfpU11bWBw==",
  "notas": [
   {
-   "tipo": "melhoria",
-   "texto": "Conectar sozinho: ao abrir a aba, o programa preenche o ID no Web Client, clica em Conectar e digita a senha salva da conexão (uma vez só, e só no TeamViewer). Dá para desligar em Configurações; o botão “Tentar de novo” na faixa da sessão repete."
+   "tipo": "correcao",
+   "texto": "Conectar todos: as sessões já feitas não caem mais quando o programa conecta as outras (aparecia “A aba principal foi fechada!”). Agora existe uma única aba do TeamViewer, igual ao Web Client no navegador, e as conexões são feitas uma de cada vez, cada sessão na sua aba."
   },
   {
    "tipo": "melhoria",
-   "texto": "Registro de diagnóstico da conexão automática (conexao-automatica.log, sem ID nem senha), para eu poder corrigir se alguma tela do TeamViewer for diferente do esperado."
+   "texto": "Nova aba “TeamViewer principal” (mantém todas as sessões abertas; não feche). Conexões que esperam mostram “Na fila”."
+  },
+  {
+   "tipo": "melhoria",
+   "texto": "Botão “Reconectar” em cada conexão: refaz só aquela sessão sem mexer nas outras (substitui “Tentar de novo” e “Recarregar”)."
+  },
+  {
+   "tipo": "melhoria",
+   "texto": "Quando o TeamViewer encerra uma sessão, a aba avisa “Sessão encerrada” e dá para reconectar."
   }
  ]
 }

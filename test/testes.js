@@ -268,14 +268,14 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
   t('conexão sem senha salva: não manda senha nenhuma e avisa para digitar', async () => {
     const c = cenario([{ e: 'conectar-clicado' }, { e: 'pede-senha' }], { senha: '' });
     c.iniciar(); await c.passos(3);
-    assert.deepStrictEqual(c.avisos, ['conectando', 'manual']); c.codigos.forEach(x => assert.strictEqual(x.cfg.senha, ''));
+    assert.deepStrictEqual(c.avisos, ['procurando', 'conectando', 'manual']); c.codigos.forEach(x => assert.strictEqual(x.cfg.senha, ''));
     assert.strictEqual(c.a.estado('conexao-1').logons, 0);
   });
   t('tela de login da conta: espera sem desistir e continua quando a página volta', async () => {
     const c = cenario([{ e: 'login' }, { e: 'login' }, { e: 'sem-campo' }, { e: 'id-preenchido' }]);
     c.iniciar(); c.t += 100000; await c.passos(1);   // 100 s esperando o login: dentro do prazo, e o prazo foi renovado
     c.t += 100000; await c.passos(4);
-    assert.deepStrictEqual(c.avisos.slice(0, 3), ['login', 'procurando', 'id']);
+    assert.deepStrictEqual(c.avisos.slice(0, 4), ['procurando', 'login', 'procurando', 'id']);
   });
   t('sem conseguir preencher em 2 minutos: desiste e manda usar Copiar ID/Copiar senha', async () => {
     const c = cenario([{ e: 'sem-campo' }]);
@@ -286,7 +286,7 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
   t('conectou e o TeamViewer não pediu senha em 30 s: dá por concluído sem digitar nada', async () => {
     const c = cenario([{ e: 'conectar-clicado' }, { e: 'aguardando-senha' }]);
     c.iniciar(); await c.passos(2); c.t += ac.ESPERA_SEM_SENHA + 1000; await c.passos(1);
-    assert.deepStrictEqual(c.avisos, ['conectando', 'semsenha']); assert.strictEqual(c.a.estado('conexao-1').logons, 0);
+    assert.deepStrictEqual(c.avisos, ['procurando', 'conectando', 'semsenha']); assert.strictEqual(c.a.estado('conexao-1').logons, 0);
   });
   t('a janela da sessão (outra página da conexão) também é conferida, e é ela que pode receber a senha', async () => {
     const vez = [0, 0];
@@ -309,6 +309,82 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     assert(!c.a.iniciar('', { tvid: TVID })); assert(!c.a.iniciar('x', { tvid: '123' })); assert(!c.a.iniciar('x', { tvid: '1'.repeat(13) }));
     assert(c.iniciar()); await c.passos(1); assert.strictEqual(c.a.estado('conexao-1').fim, true);
     c.iniciar(); assert.strictEqual(c.a.estado('conexao-1').fim, false, 'recomeçou'); c.a.parar('conexao-1'); assert.strictEqual(c.a.estado('conexao-1'), null);
+  });
+  // várias conexões na mesma aba principal: uma por vez, cada uma com a sua tentativa (run)
+  const multi = ({ janela = () => true } = {}) => {
+    const c = { t: 1000, avisos: [], logs: [], codigos: [], ativas: new Set(), simultaneas: 0 };
+    const sessoes = new Set();   // conexões cuja janela de sessão já "abriu"
+    const a = ac.criar({
+      contextos: conId => [{ conId, getURL: () => 'https://web.teamviewer.com/' }], temSessao: id => janela(id, sessoes) && sessoes.has(id),
+      agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {},
+      executar: async (ctx, codigo) => {
+        const cfg = cfgDe(codigo); c.codigos.push({ conId: ctx.conId, cfg });
+        const r = cfg.verSenha ? { e: 'logon-clicado' } : (cfg.digitarId ? { e: 'conectar-clicado' } : { e: 'aguardando-senha' });
+        return JSON.stringify(r);
+      },
+      digitar: async () => {}, avisar: (conId, estado) => c.avisos.push(conId + ':' + estado), log: l => c.logs.push(l),
+    });
+    c.a = a; c.sessoes = sessoes;
+    c.passo = async (ms = 600) => { c.t += ms; await a.rodada(); };   // uma volta do relógio do programa: passa a vez e roda a conexão ativa
+    return c;
+  };
+  t('várias conexões: só a primeira usa a aba principal; as outras esperam na fila com a posição', async () => {
+    const c = multi();
+    ['A', 'B', 'C'].forEach(x => assert(c.a.iniciar(x, { tvid: TVID, senha: SENHA })));
+    assert.strictEqual(c.a.ativa(), 'A'); assert.strictEqual(c.a.posicao('B'), 1); assert.strictEqual(c.a.posicao('C'), 2); assert.strictEqual(c.a.posicao('A'), 0);
+    assert.deepStrictEqual(c.avisos.filter(x => x.endsWith(':fila')), ['B:fila', 'C:fila']);
+    await c.passo(); await c.passo(); await c.passo();
+    assert(c.codigos.length >= 2 && c.codigos.every(x => x.conId === 'A'), 'B e C não podem tocar na aba principal enquanto A conecta');
+  });
+  t('a próxima conexão só começa depois que a anterior terminou e a janela da sessão dela abriu', async () => {
+    const c = multi();
+    ['A', 'B'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(c.a.estado('A').fim, true, 'A enviou a senha'); assert.strictEqual(c.a.ativa(), 'A', 'mas B espera: a sessão de A ainda não abriu');
+    await c.passo(); assert.strictEqual(c.a.ativa(), 'A', 'continua esperando a janela');
+    assert(!c.codigos.some(x => x.conId === 'B'), 'B não pode ter rodado');
+    c.sessoes.add('A');                        // a janela da sessão de A apareceu
+    await c.passo(100); assert.strictEqual(c.a.ativa(), null, 'A liberou a vez; B ainda espera a pausa entre conexões'); assert(!c.codigos.some(x => x.conId === 'B'));
+    await c.passo(ac.PAUSA_ENTRE);
+    assert.strictEqual(c.a.ativa(), 'B'); assert(c.avisos.includes('B:procurando'));
+    await c.passo(); assert(c.codigos.some(x => x.conId === 'B'));
+  });
+  t('se a janela da sessão nunca abrir, a fila não trava: passa para a próxima depois de uma espera', async () => {
+    const c = multi();
+    ['A', 'B'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    for (let i = 0; i < 4; i++) await c.passo();
+    assert.strictEqual(c.a.ativa(), 'A');
+    c.t += ac.ESPERA_JANELA + 1000; await c.passo(100); assert.strictEqual(c.a.ativa(), null, 'liberou a vez de A'); await c.passo(ac.PAUSA_ENTRE + 100);
+    assert.strictEqual(c.a.ativa(), 'B');
+  });
+  t('conexão que não conseguiu preencher (parou) libera a vez sem esperar janela', async () => {
+    const c = multi();
+    ['A', 'B'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    c.t += ac.PRAZO + 1000; await c.a.tick('A');   // passou o prazo de A sem conectar
+    assert(c.avisos.includes('A:parou')); await c.passo(ac.PAUSA_ENTRE + 100);
+    assert.strictEqual(c.a.ativa(), 'B');
+  });
+  t('cada conexão usa a sua tentativa (run) e o seu ID; fechar a ativa passa a vez; fechar uma da fila a tira', async () => {
+    const c = multi();
+    c.a.iniciar('A', { tvid: '111111111', senha: 'a' }); c.a.iniciar('B', { tvid: '222222222', senha: 'b' }); c.a.iniciar('C', { tvid: '333333333', senha: 'c' });
+    await c.passo();
+    const rodadaA = c.codigos[0].cfg;
+    c.a.parar('B'); assert.strictEqual(c.a.posicao('C'), 1, 'C sobe na fila');
+    c.a.parar('A'); assert.strictEqual(c.a.ativa(), 'C', 'A saiu: a vez passa para C na hora');
+    await c.passo();
+    const rodadaC = c.codigos[c.codigos.length - 1].cfg;
+    assert.strictEqual(rodadaC.id, '333333333'); assert.notStrictEqual(rodadaC.run, rodadaA.run, 'tentativa nova: a aba principal recomeça o andamento');
+    assert.strictEqual(rodadaA.id, '111111111');
+    c.a.iniciar('A', { tvid: '111111111', senha: 'a' }); assert.strictEqual(c.a.posicao('A'), 1, 'quem volta entra no fim da fila');
+  });
+  t('nunca duas conexões rodam ao mesmo tempo e nenhuma senha vai para o registro', async () => {
+    const c = multi({ janela: () => true });
+    ['A', 'B', 'C'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
+    for (let i = 0; i < 60; i++) { const v = c.a.ativa(); if (v) c.sessoes.add(v); await c.passo(1000); }
+    assert.deepStrictEqual([...new Set(c.codigos.map(x => x.conId))], ['A', 'B', 'C'], 'as três foram feitas, na ordem');
+    ['A', 'B', 'C'].forEach(x => assert.strictEqual(c.a.estado(x).logons, 1, x + ' enviou a senha uma vez'));
+    const ordem = c.codigos.map(x => x.conId); assert.deepStrictEqual(ordem, ordem.slice().sort(), 'sem misturar as conexões');
+    c.logs.forEach(l => { assert(!l.includes(SENHA)); assert(!l.includes(TVID)); });
   });
   t('o passo que roda na página é uma função autônoma e o código gerado é JavaScript válido', () => {
     const cod = ac.codigoPasso({ id: TVID, digitarId: true, verSenha: false, temSenha: true, senha: '' });
@@ -388,6 +464,33 @@ console.log('sessão dentro da aba (embutir.js, com Electron simulado)');
     assert(w.fechou); assert.strictEqual(filhos.length, 1); assert.strictEqual(e.conDe(7), 'A', 'a aba continua registrada'); assert.strictEqual(e.conDe(w.id), null);
     e.fechar('A', true); assert.strictEqual(e.conDe(7), null);
     assert.strictEqual(e.quantas(), 1, 'a outra aba não é afetada');
+  });
+  t('aba principal única: a janela que ela abre é da conexão da vez; a janela da sessão passa a conexão adiante', () => {
+    let vez = 'A';
+    const avisos = [];
+    const filhos = [], win = { isDestroyed: () => false, contentView: { addChildView: v => filhos.push(v), removeChildView: v => { const i = filhos.indexOf(v); if (i >= 0) filhos.splice(i, 1); } } };
+    const e = embutir.criar({ WebContentsView: View, janela: () => win, zoom: () => 1, vez: () => vez, aoMudar: (c, n) => avisos.push(c + '=' + n) });
+    assert.strictEqual(e.dono(900), null, 'sem aba principal registrada');
+    e.principal(900); assert.strictEqual(e.principalId(), 900);
+    assert.strictEqual(e.dono(900), 'A'); vez = 'B'; assert.strictEqual(e.dono(900), 'B'); vez = null; assert.strictEqual(e.dono(900), null);
+    assert.deepStrictEqual(e.idsDe('A'), [], 'a aba principal não é "da" conexão nenhuma');
+    vez = 'A'; const wa = new WC(); e.novoPopup(e.dono(900), { webContents: wa });
+    vez = 'B'; const wb = new WC(); e.novoPopup(e.dono(900), { webContents: wb });
+    assert.strictEqual(e.dono(wa.id), 'A'); assert.strictEqual(e.dono(wb.id), 'B', 'cada janela fica com a conexão que a abriu');
+    assert.deepStrictEqual(e.idsDe('A'), [wa.id]); assert.deepStrictEqual(e.idsDe('B'), [wb.id]);
+    e.palco({ conId: 'A', x: 0, y: 0, w: 800, h: 500 }); assert.deepStrictEqual(filhos.map(v => v.visivel), [true, false]);
+    e.palco({ conId: 'B', x: 0, y: 0, w: 800, h: 500 }); assert.deepStrictEqual(filhos.map(v => v.visivel), [false, true]);
+    assert.deepStrictEqual(avisos, ['A=1', 'B=1']);
+    wa.morto = true; e.ajustar(); assert.deepStrictEqual(avisos, ['A=1', 'B=1', 'A=0'], 'a tela é avisada quando a sessão acaba');
+    e.fechar('B', false); assert.deepStrictEqual(avisos.slice(-1), ['B=0']); e.ajustar(); assert.strictEqual(avisos.length, 4, 'não repete o aviso');
+    e.principal(null); assert.strictEqual(e.principalId(), null); assert.strictEqual(e.dono(900), null);
+  });
+  t('conexão manual (sem conexão automática): a aba da frente que ainda não tem sessão é a dona da próxima janela', () => {
+    const { e } = novo();
+    assert.strictEqual(e.frenteSemSessao(), null);
+    e.palco({ conId: 'A', x: 0, y: 0, w: 800, h: 500 }); assert.strictEqual(e.frenteSemSessao(), 'A');
+    e.novoPopup('A', { webContents: new WC() }); assert.strictEqual(e.frenteSemSessao(), null, 'A já tem sessão');
+    e.palco({ conId: null, x: 0, y: 0, w: 800, h: 500 }); assert.strictEqual(e.frenteSemSessao(), null);
   });
   t('janela principal indisponível ou valores inválidos não derrubam nada', () => {
     const e = embutir.criar({ WebContentsView: View, janela: () => null, zoom: () => 1 });

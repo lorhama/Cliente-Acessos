@@ -19,10 +19,10 @@ def conferir(nome, cond, extra=''):
         falhas.append(nome)
 
 
-def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito')):
+def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito'), run=1, tvid=TVID):
     conectou, logons, vistos, digitados = False, 0, [], []
     for _ in range(max_passos):
-        cfg = {'id': TVID, 'digitarId': not conectou, 'verSenha': conectou and not logons, 'temSenha': bool(senha), 'senha': senha if (conectou and not logons) else ''}
+        cfg = {'run': run, 'id': tvid, 'digitarId': not conectou, 'verSenha': conectou and not logons, 'temSenha': bool(senha), 'senha': senha if (conectou and not logons) else ''}
         try:
             r = json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps(cfg) + ')'))
         except Exception as e:
@@ -32,7 +32,7 @@ def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito')):
         if r['e'] in parar_em: logons = 1; break
         if r['e'] in ('pede-senha', 'botao-travado', 'login', 'erro') and (r['e'] != 'login' or len(vistos) > 4): break
         if r['e'] == 'usar-digitacao':
-            texto = TVID if r['alvo'] == 'id' else senha
+            texto = tvid if r['alvo'] == 'id' else senha
             pg.keyboard.insert_text(texto); digitados.append(r['alvo'])
         time.sleep(0.6)
     return vistos, digitados
@@ -57,7 +57,7 @@ with sync_playwright() as p:
     conferir('clicou em Conectar uma vez só', est['c']['conectar'] == 1, est['c'])
     conferir('senha entregue ao campo de senha e Fazer logon clicado uma vez', est['l'] == SENHA and est['c']['logon'] == 1, est)
     conferir('a caixa de busca do topo não foi tocada', est['busca'] == '')
-    conferir('depois do logon o passo não faz mais nada', json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps({'id': TVID, 'digitarId': False, 'verSenha': False, 'temSenha': True, 'senha': ''}) + ')'))['e'] in ('aguardando-senha', 'id-diferente', 'sem-campo'))
+    conferir('depois do logon o passo não faz mais nada', json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps({'run': 1, 'id': TVID, 'digitarId': False, 'verSenha': False, 'temSenha': True, 'senha': ''}) + ')'))['e'] in ('aguardando-senha', 'id-diferente', 'sem-campo'))
     conferir('sem erro de JavaScript na página', not pg.erros, pg.erros)
     pg.close()
 
@@ -72,6 +72,22 @@ with sync_playwright() as p:
     vistos, dig = rodar(pg, max_passos=70); est = pg.evaluate('({e: window.__estado, c: window.__cliques, l: window.__logon})')
     conferir('cai para a digitação do ID e da senha e conclui', vistos[-1] == 'logon-clicado' and dig == ['id', 'senha'] and est['l'] == SENHA, (vistos, dig, est))
     conferir('mesmo assim clicou uma vez em cada botão', est['c'] == {'conectar': 1, 'logon': 1}, est['c'])
+    pg.close()
+
+    print('Aba principal única: duas conexões em seguida na MESMA página')
+    pg = pagina('web.teamviewer.com', '?modo=normal&reuso=1')
+    v1, _ = rodar(pg, run=1, tvid='798854303', senha='senhaA!')
+    time.sleep(0.6)
+    v2, _ = rodar(pg, run=2, tvid='123456789', senha='senhaB!')
+    est = pg.evaluate('({c: window.__cliques, h: window.__hist})')
+    conferir('as duas conexões terminaram com a senha enviada', v1[-1] == 'logon-clicado' and v2[-1] == 'logon-clicado', (v1, v2))
+    conferir('cada conexão usou o seu ID e a sua senha, nesta ordem', est['h'] == [{'id': '798854303', 'senha': 'senhaA!'}, {'id': '123456789', 'senha': 'senhaB!'}], est)
+    conferir('um clique em Conectar e um em Fazer logon por conexão', est['c'] == {'conectar': 2, 'logon': 2}, est['c'])
+    pg.close()
+    pg = pagina('web.teamviewer.com', '?modo=normal&reuso=1')
+    rodar(pg, run=1, tvid='798854303', senha='senhaA!'); time.sleep(0.6)
+    v2, _ = rodar(pg, run=1, tvid='123456789', senha='senhaB!', max_passos=6)
+    conferir('(controle) sem trocar o número da tentativa o passo não recomeçaria: é ele que faz a segunda conexão andar', 'logon-clicado' not in v2, v2)
     pg.close()
 
     print('Segurança')
