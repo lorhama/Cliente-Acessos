@@ -53,11 +53,21 @@ def arquivos_do_programa(pkg):
     return sorted(achados)
 
 
-def montar_zip(destino, arquivos):
-    # data fixa e ordem fixa: o mesmo conteúdo sempre gera o mesmo zip (e o mesmo SHA-256)
+def data_do_pacote(versao):
+    """Data gravada nos arquivos do pacote. TEM de mudar a cada versão: o robocopy do atualizador pula arquivo com o mesmo tamanho e a mesma data,
+    e foi isso que fez a atualização 1.0.3 -> 1.0.4 voltar para a 1.0.3 (o package.json só trocava "1.0.3" por "1.0.4", mesmo tamanho, e a data
+    fixa de 01/01/2026 era igual). Continua determinística: a mesma versão publicada no mesmo dia gera o mesmo zip."""
+    n = tup(versao)
+    d = datetime.datetime.combine(datetime.date.today(), datetime.time(0, 0)) + datetime.timedelta(minutes=(n[0] * 10000 + n[1] * 100 + n[2]) % 1440)
+    return (d.year, d.month, d.day, d.hour, d.minute, 0)
+
+
+def montar_zip(destino, arquivos, versao):
+    # ordem fixa e data própria da versão (ver data_do_pacote): o mesmo conteúdo no mesmo dia gera o mesmo zip (e o mesmo SHA-256)
+    data = data_do_pacote(versao)
     with zipfile.ZipFile(destino, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for rel in arquivos:
-            zi = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0))
+            zi = zipfile.ZipInfo(rel, date_time=data)
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
             with open(os.path.join(RAIZ, rel), 'rb') as f:
@@ -181,7 +191,7 @@ def publicar(a, pkg, pj, versao, hoje, chave):
 
     os.makedirs(SAIDA, exist_ok=True)
     zp = os.path.join(SAIDA, f'atualizacao-{versao}.zip')
-    montar_zip(zp, arquivos_do_programa(pkg))
+    montar_zip(zp, arquivos_do_programa(pkg), versao)
     with open(zp, 'rb') as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     assinatura = assinar(chave, versao, sha)

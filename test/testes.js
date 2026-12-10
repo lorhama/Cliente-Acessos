@@ -85,6 +85,36 @@ t('manifesto publicado (atualizacoes/versao.json) confere com a chave embutida e
   if (!process.env.PUBLICANDO) assert(!lib.maior(pkg.version, m.versao) , 'package.json (' + pkg.version + ') está à frente do manifesto (' + m.versao + '): falta rodar o publicador');
 });
 
+// Leitor mínimo do índice de um .zip: nome, data/hora (formato DOS) e tamanho de cada arquivo
+function entradasZip(buf) {
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  assert(e >= 0, 'zip sem índice');
+  const n = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16); const r = {};
+  for (let i = 0; i < n; i++) {
+    const nome = buf.toString('utf8', p + 46, p + 46 + buf.readUInt16LE(p + 28));
+    r[nome] = { hora: buf.readUInt16LE(p + 12), data: buf.readUInt16LE(p + 14), tamanho: buf.readUInt32LE(p + 24) };
+    p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
+  }
+  return r;
+}
+t('atualização: cada pacote tem data diferente do anterior (o robocopy pula arquivo com mesmo tamanho e mesma data: 1.0.3 -> 1.0.4 falhou assim)', () => {
+  if (process.env.PUBLICANDO) return;   // o pacote novo ainda não foi gerado; a conferência final do publicador roda isto de novo
+  const pasta = path.join(RAIZ, 'atualizacoes'); if (!fs.existsSync(pasta)) return;
+  const zips = fs.readdirSync(pasta).filter(f => /^atualizacao-\d+\.\d+\.\d+\.zip$/.test(f)).sort((a, b) => (lib.maior(a.slice(12, -4), b.slice(12, -4)) ? 1 : -1));
+  if (zips.length < 2) return;
+  const [ant, atual] = zips.slice(-2).map(f => entradasZip(fs.readFileSync(path.join(pasta, f))));
+  const a = ant['package.json'], b = atual['package.json']; assert(a && b, 'sem package.json no pacote');
+  assert(a.data !== b.data || a.hora !== b.hora, 'o package.json do pacote novo tem a mesma data do pacote anterior: se o tamanho também for igual, o atualizador não o troca');
+  const iguais = Object.keys(atual).filter(k => ant[k] && ant[k].data === atual[k].data && ant[k].hora === atual[k].hora);
+  assert.deepStrictEqual(iguais, [], 'arquivos com a mesma data do pacote anterior: ' + iguais.join(', '));
+});
+t('atualizar.ps1 copia também arquivo igual em tamanho e data e confere o conteúdo de cada arquivo', () => {
+  const ps = fs.readFileSync(path.join(RAIZ, 'atualizar.ps1'), 'utf8');
+  assert(/robocopy \$tmp \$Dir [^\n]*\/IS \/IT/.test(ps), 'robocopy sem /IS /IT');
+  assert(/Get-FileHash/.test(ps) && /Copy-Item -LiteralPath/.test(ps), 'sem a conferência arquivo por arquivo');
+  assert(ps.indexOf('Get-FileHash') < ps.indexOf('Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue\n  $verInstalada'), 'a conferência tem de vir antes de apagar a pasta temporária');
+});
+
 console.log('dados');
 t('normalizar corrige lixo e limita campos', () => {
   const n = dados.normalizar({ lojas: [{ codigo: 'x'.repeat(100), status: 'invalido', conexoes: [{ apelido: 'A', tvid: '12a3 456-789', obs: 'o' }, null, 5] }, null, 'x'], historico: [{ lojaId: 'a' }, 7], config: { urlWebClient: 'http://evil.com' }, ui: { filtro: 'xx', sel: 'q' } });

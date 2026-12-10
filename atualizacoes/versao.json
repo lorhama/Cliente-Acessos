@@ -1,18 +1,14 @@
 {
- "versao": "1.0.4",
+ "versao": "1.0.5",
  "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.4.zip",
- "sha256": "2983abde5eb99270b5654a383a38ad513a59896e3d48f844b0a62f58640c7c74",
- "tamanho": 64453,
- "assinatura": "DfSdDFYFT38uaj1WEseryLYKU27Dwo/TLam7mjqgBjaeDrAssUShbOo8Pdtt6Elk6TSzjXU6SttemcTdnIAqBA==",
+ "arquivo": "atualizacao-1.0.5.zip",
+ "sha256": "98a5b8ba34286724abe5fb3fbd2a8a1146fba3b04135ff45d9c7ac3c8f7d3d56",
+ "tamanho": 64871,
+ "assinatura": "GmbFdHCm7PN7Tw3xgTq+IDN2ZLSnqJ2+FdQAk9BlxpbTBXTsnJZpeJ7F+yzocvhujjYGfYP4JuSK1mqJpE/UBQ==",
  "notas": [
   {
-   "tipo": "melhoria",
-   "texto": "O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa"
-  },
-  {
-   "tipo": "melhoria",
-   "texto": "Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)"
+   "tipo": "correcao",
+   "texto": "A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo."
   }
  ]
 }

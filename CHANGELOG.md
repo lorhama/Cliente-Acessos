@@ -1,5 +1,8 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.5 — 09/12/2026
+- Correção: A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo.
+
 ## 1.0.4 — 09/12/2026
 - Melhoria: O login do TeamViewer fica guardado por até 60 dias: você entra uma vez e não precisa logar toda vez que abrir o programa
 - Melhoria: Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)

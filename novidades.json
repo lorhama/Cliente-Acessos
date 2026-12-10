@@ -1,6 +1,16 @@
 {
  "versoes": [
   {
+   "versao": "1.0.5",
+   "data": "09/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "A atualização automática voltava para a versão anterior quando um arquivo mudava sem mudar de tamanho (foi o que impediu a 1.0.3 de virar 1.0.4). Agora o atualizador confere o conteúdo de cada arquivo."
+    }
+   ]
+  },
+  {
    "versao": "1.0.4",
    "data": "09/12/2026",
    "itens": [

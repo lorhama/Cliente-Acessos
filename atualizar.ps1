@@ -54,8 +54,20 @@ try {
   if ((& $deps (Join-Path $Dir 'package.json')) -ne (& $deps (Join-Path $tmp 'package.json'))) { throw 'Esta versao exige um instalador novo (mudou uma biblioteca do programa). Nada foi alterado.' }
   # 5) copia os arquivos novos por cima
   G 'Instalando os arquivos novos.'
-  & robocopy $tmp $Dir /E /NFL /NDL /NJH /NJS /NP | Out-Null
+  # /IS /IT: copia tambem arquivo com o mesmo tamanho e a mesma data (o robocopy normal o pularia, mesmo com conteudo diferente)
+  & robocopy $tmp $Dir /E /IS /IT /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw ('Falha ao copiar os arquivos novos (robocopy ' + $LASTEXITCODE + ').') }
+  # 5b) confere arquivo por arquivo (conteudo) e copia de novo o que ainda estiver diferente
+  Get-ChildItem $tmp -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($tmp.Length).TrimStart('\')
+    $dest = Join-Path $Dir $rel
+    $igual = $false
+    if (Test-Path $dest) { try { $igual = ((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash) } catch { } }
+    if (-not $igual) {
+      try { New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null; Copy-Item -LiteralPath $_.FullName -Destination $dest -Force -ErrorAction Stop; G ('Arquivo copiado na conferencia: ' + $rel) }
+      catch { throw ('Nao consegui copiar ' + $rel + ': ' + $_.Exception.Message) }
+    }
+  }
   Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
   $verInstalada = ''; try { $verInstalada = (Get-Content (Join-Path $Dir 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version } catch { }
   if ($verInstalada -ne $Versao) { throw ('Os arquivos ficaram na versao ' + $verInstalada + ' em vez de ' + $Versao + '.') }
