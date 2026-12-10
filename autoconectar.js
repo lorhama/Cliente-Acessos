@@ -24,6 +24,9 @@ const PRAZO_MAXIMO = 600000;      // teto de espera total (ex.: a pessoa demoran
 const ESPERA_SEM_SENHA = 90000;   // depois do clique em Conectar, quanto esperar o pedido de senha antes de dar por concluído (medido no Windows dela: o TeamViewer leva de 20 a 30 s)
 const ESPERA_JANELA = 25000;      // depois de terminar, quanto esperar a janela da sessão aparecer antes de passar para a próxima conexão
 const PAUSA_ENTRE = 2500;         // folga entre uma conexão e a próxima
+const ESPERA_ANTES_CLIQUE = 2500; // depois de preencher o ID, quanto esperar antes de clicar em Conectar (o Web Client valida o ID e a página recém-carregada ainda "assenta")
+const ESPERA_ABRIR = 20000;       // depois do clique em Conectar, quanto esperar a janela da sessão aparecer; se não aparecer, clica de novo
+const MAX_RECLIQUES = 2;          // quantas vezes tenta de novo (com clique de verdade) quando o Conectar não abriu a sessão
 
 // Roda dentro da página (mundo isolado). Sem variáveis de fora: o texto da função é enviado à página. cfg = { run, id, digitarId, verSenha, temSenha, senha }
 // run: número da tentativa. A aba principal é a mesma página para todas as conexões; quando o número muda, o andamento da página recomeça.
@@ -143,6 +146,9 @@ function PASSO(cfg) {
       return saida(S.conectou ? 'aguardando-senha' : 'sem-campo', o);
     }
     if (S.conectou) return saida('aguardando-senha');
+    // ao começar cada tentativa o campo é esvaziado e preenchido de novo: se o ID já estava lá (sobra da conexão anterior, ou a mesma
+    // máquina cadastrada duas vezes), o Web Client não receberia nenhum evento e o Conectar não faria nada
+    if (cfg.digitarId && !S.limpo) { S.limpo = true; if (campo.value) { setar(campo, ''); S.idT = 0; return saida('id-preenchido'); } }
     var v = String(campo.value || '').replace(/\D/g, '');
     if (v !== idTxt) {
       if (!cfg.digitarId) return saida('id-diferente');
@@ -167,7 +173,14 @@ function PASSO(cfg) {
       if (espera > 8000) return saida('botao-travado');
       return saida('aguardando-botao');
     }
-    S.conectou = true; btn.click();
+    var calma = cfg.espera == null ? 2500 : cfg.espera;   // ID preenchido há pouco: dá tempo ao Web Client de validar antes do clique
+    if (Date.now() - S.idT < calma) return saida('aguardando-botao');
+    S.conectou = true;
+    if (cfg.confiavel) {   // nova tentativa: o programa clica de verdade (evento do mouse), no centro do botão
+      var rc = btn.getBoundingClientRect();
+      return saida('usar-clique', { x: Math.round(rc.left + rc.width / 2), y: Math.round(rc.top + rc.height / 2), n: idTxt.length, fmt: formato(campo) });
+    }
+    btn.click();
     return saida('conectar-clicado', { n: idTxt.length, fmt: formato(campo) });
   } catch (e) {
     return JSON.stringify({ e: 'erro', msg: String(e && e.message || e).slice(0, 120) });
@@ -188,6 +201,7 @@ const TEXTOS = {
   parou: 'Não consegui preencher sozinho. Use “Copiar ID” e “Copiar senha” e cole no Web Client.',
   travou: 'O botão do TeamViewer não liberou. Clique nele você mesmo (ID e senha: “Copiar ID” / “Copiar senha”).',
   recusada: 'O TeamViewer não deixou conectar. Confira o ID desta conexão e se o computador está ligado.',
+  semjanela: 'Cliquei em Conectar, mas o TeamViewer não abriu a sessão. O ID já está preenchido: clique em “Conectar” você mesmo, ou use “Reconectar”.',
 };
 // a mensagem do próprio TeamViewer (primeira frase, sem números) + o que testar
 const textoRecusada = msg => {
@@ -196,7 +210,7 @@ const textoRecusada = msg => {
     ' Confira o ID e se o computador está ligado. Se esta conexão já está aberta no aplicativo do TeamViewer, feche lá e use “Reconectar” para testar.';
 };
 // terminou sem ter aberto sessão: não há janela para esperar
-const SEM_JANELA = { parou: 1, travou: 1, recusada: 1 };
+const SEM_JANELA = { parou: 1, travou: 1, recusada: 1, semjanela: 1 };
 
 // criar({ contextos, temSessao, executar, digitar, avisar, log, agora, setIntervalo, limparIntervalo })
 //   contextos(conId)       páginas (webContents) usadas pela conexão: a aba principal e as janelas que a conexão já abriu
@@ -204,8 +218,9 @@ const SEM_JANELA = { parou: 1, travou: 1, recusada: 1 };
 //   executar(ctx, codigo)  roda o código no mundo isolado da página e devolve o texto retornado
 //   digitar(ctx, texto)    digita no campo que a página deixou em foco (só se o preenchimento normal não pegar)
 //   avisar(conId, estado, texto)  mostra o andamento na tela
+//   clicar(ctx, x, y)      clique de verdade (mouse) na posição x,y da página (opcional; sem ela as novas tentativas usam o clique de script)
 //   log(texto)             registro de diagnóstico
-function criar({ contextos, temSessao = () => true, executar, digitar, avisar, log, agora = Date.now, setIntervalo = setInterval, limparIntervalo = clearInterval }) {
+function criar({ contextos, temSessao = () => true, executar, digitar, clicar = null, avisar, log, agora = Date.now, setIntervalo = setInterval, limparIntervalo = clearInterval }) {
   const est = new Map();   // conId -> andamento (inclui as que esperam na fila)
   const fila = [];         // conIds esperando a vez, na ordem
   let ativa = null;        // conexão que está usando a aba principal agora
@@ -274,13 +289,24 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
     st.ocupado = true;
     try {
       const t = agora();
-      if (t > st.prazo) { terminar(conId, st, st.conectou ? 'semsenha' : 'parou'); return; }
-      if (st.conectou && !st.logons && t - st.tConectou > ESPERA_SEM_SENHA) { terminar(conId, st, 'semsenha'); return; }
+      if (!st.viuJanela && temSessao(conId)) st.viuJanela = true;
+      const fimSemSenha = () => (st.viuJanela ? terminar(conId, st, 'semsenha') : terminar(conId, st, 'semjanela'));
+      if (t > st.prazo) { if (st.conectou) fimSemSenha(); else terminar(conId, st, 'parou'); return; }
+      if (st.conectou && !st.logons && t - st.tConectou > ESPERA_SEM_SENHA) { fimSemSenha(); return; }
+      // clicou em Conectar e a sessão não abriu (nenhuma janela /Connect): clica de novo, desta vez de verdade, com o ID preenchido outra vez
+      if (st.conectou && !st.logons && !st.viuJanela && st.tentativas < MAX_RECLIQUES && t - st.tClique > ESPERA_ABRIR) {
+        st.tentativas++; st.run = ++seq; st.conectou = false; st.tClique = 0;
+        st.prazo = Math.min(Math.max(st.prazo, t + PRAZO), st.limite);
+        registrar(conId.slice(0, 8) + ' o TeamViewer não abriu a sessão em ' + Math.round(ESPERA_ABRIR / 1000) + ' s; tentando de novo (' + st.tentativas + '/' + MAX_RECLIQUES + ')');
+        dizer(conId, st, 'id', 'O TeamViewer não abriu a sessão. Preenchendo o ID e clicando em Conectar de novo (' + st.tentativas + '/' + MAX_RECLIQUES + ')…');
+        return;
+      }
       for (const ctx of contextos(conId) || []) {
         if (st.fim) break;
         let url = ''; try { url = ctx.getURL(); } catch (e) { continue; }
         if (!/^https:/i.test(url) || !HOSTS_OK.test(hostDe(url))) continue;
-        const cfg = { run: st.run, id: st.tvid, digitarId: !st.conectou, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
+        if (caminho(ctx) === '/Connect') st.viuJanela = true;
+        const cfg = { run: st.run, id: st.tvid, digitarId: !st.conectou, confiavel: st.tentativas > 0 && !!clicar, espera: ESPERA_ANTES_CLIQUE, verSenha: st.conectou && !st.logons, temSenha: !!st.senha, senha: st.conectou && !st.logons ? st.senha : '' };
         let r; try { r = JSON.parse(await executar(ctx, codigoPasso(cfg))); } catch (e) { continue; }   // a página pode estar trocando de tela
         if (!r || !r.e) continue;
         if (r.diag) registrar(conId.slice(0, 8) + ' sem campo de ID; estrutura da página: ' + JSON.stringify(r.diag));
@@ -289,9 +315,13 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
           case 'login': st.prazo = Math.min(Math.max(st.prazo, t + PRAZO), st.limite); dizer(conId, st, 'login'); break;
           case 'sem-campo': case 'sem-botao': case 'id-diferente': case 'fora': if (!st.conectou) dizer(conId, st, 'procurando'); break;
           case 'id-preenchido': case 'aguardando-botao': dizer(conId, st, 'id'); break;
+          case 'usar-clique':
+            r.via = 'clique de verdade';
+            try { await clicar(ctx, r.x, r.y); } catch (e) { registrar('erro ao clicar: ' + e.message); }
+          // eslint-disable-next-line no-fallthrough
           case 'conectar-clicado':
-            st.conectou = true; st.tConectou = agora(); st.prazo = Math.min(agora() + PRAZO, st.limite);
-            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '') + (r.n ? ' [campo de ID com ' + r.n + ' dígitos, formato ' + String(r.fmt || '').replace(/[^N\s.\-?]/g, '') + ']' : '') + ' em ' + caminho(ctx)); dizer(conId, st, 'conectando'); break;
+            st.conectou = true; st.tConectou = agora(); st.tClique = st.tConectou; st.prazo = Math.min(agora() + PRAZO, st.limite);
+            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (st.tentativas ? ' [tentativa ' + (st.tentativas + 1) + ']' : '') + (r.via ? ' (' + r.via + ')' : '') + (r.n ? ' [campo de ID com ' + r.n + ' dígitos, formato ' + String(r.fmt || '').replace(/[^N\s.\-?]/g, '') + ']' : '') + ' em ' + caminho(ctx)); dizer(conId, st, 'conectando'); break;
           case 'aguardando-senha': dizer(conId, st, 'conectando'); break;
           case 'senha-preenchida': case 'aguardando-botao-senha': dizer(conId, st, 'senha'); break;
           case 'logon-clicado': st.logons++; registrar(conId.slice(0, 8) + ' senha enviada' + (r.via ? ' (' + r.via + ')' : '') + ' em ' + caminho(ctx)); terminar(conId, st, 'ok'); break;
@@ -326,7 +356,7 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
       conId = String(conId || '').slice(0, 40); tvid = String(tvid || '').replace(/\D/g, '');
       if (!conId || tvid.length < 8 || tvid.length > 12) return false;
       retirar(conId);
-      est.set(conId, { run: ++seq, tvid, senha: String(senha || '').slice(0, 100), prazo: 0, limite: 0, conectou: false, tConectou: 0, logons: 0, fim: false, tFim: 0, resultado: '', ocupado: false, ultimo: '', pos: 0 });
+      est.set(conId, { run: ++seq, tvid, senha: String(senha || '').slice(0, 100), prazo: 0, limite: 0, conectou: false, tConectou: 0, tClique: 0, tentativas: 0, viuJanela: false, logons: 0, fim: false, tFim: 0, resultado: '', ocupado: false, ultimo: '', pos: 0 });
       fila.push(conId);
       registrar(conId.slice(0, 8) + ' entrou na fila da conexão automática');
       avancar(); anunciarFila(); ligar(); return true;
@@ -345,4 +375,4 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
   };
 }
 
-module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA, ESPERA_JANELA, PAUSA_ENTRE };
+module.exports = { criar, PASSO, codigoPasso, MUNDO, TEXTOS, INTERVALO, PRAZO, ESPERA_SEM_SENHA, ESPERA_JANELA, PAUSA_ENTRE, ESPERA_ANTES_CLIQUE, ESPERA_ABRIR, MAX_RECLIQUES };

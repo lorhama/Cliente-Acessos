@@ -1,6 +1,24 @@
 {
  "versoes": [
   {
+   "versao": "1.0.11",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Primeira conexão depois que a aba principal abre: o programa esvazia e preenche o ID de novo, espera um instante antes de clicar em Conectar e, se o TeamViewer não abrir a sessão em 20 s, tenta de novo (até 2 vezes) com um clique de verdade."
+    },
+    {
+     "tipo": "correcao",
+     "texto": "Se mesmo assim a sessão não abrir, a faixa avisa que o ID já está preenchido e a fila segue (antes ficava 90 s esperando uma senha que nunca viria)."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "O registro (conexao-automatica.log) agora mostra quando o Web Client pede uma janela de sessão e a quem ela pertence, para diagnosticar casos assim."
+    }
+   ]
+  },
+  {
    "versao": "1.0.10",
    "data": "10/12/2026",
    "itens": [
@@ -103,24 +121,6 @@
     {
      "tipo": "melhoria",
      "texto": "Configurações: botão “Sair da conta do TeamViewer” para apagar o login guardado (trocar de conta)"
-    }
-   ]
-  },
-  {
-   "versao": "1.0.3",
-   "data": "09/12/2026",
-   "itens": [
-    {
-     "tipo": "correcao",
-     "texto": "Os avisos (toast) aparecem no topo da tela para não ficarem atrás da sessão"
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "A sessão remota do TeamViewer agora abre dentro da aba da conexão, na mesma tela do programa (antes abria em outra janela); cada conexão fica na sua aba"
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Configurações: opção para voltar a abrir a sessão em janela separada"
     }
    ]
   }

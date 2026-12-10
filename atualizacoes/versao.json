@@ -1,18 +1,22 @@
 {
- "versao": "1.0.10",
+ "versao": "1.0.11",
  "data": "10/12/2026",
- "arquivo": "atualizacao-1.0.10.zip",
- "sha256": "539192ae8744fa625461df2f68d6ff5b74faab68503064757030c70a535a4d27",
- "tamanho": 78510,
- "assinatura": "R8K8ru7EVU7b76POx0JSsAebgT+6xXfzakwS6IFZbDpLhhvSJsMo0cizZngjVhFiNEr/MU2+mHBRxj54N/R9BQ==",
+ "arquivo": "atualizacao-1.0.11.zip",
+ "sha256": "c68666f64c7b328097009c1c41c3ce1e6f97abc78238cc8535fca7456bc4cb0a",
+ "tamanho": 79897,
+ "assinatura": "I+ryLKnsK795L2N/ftmfkNlUS+Hwjsb9AG4zPQtgM8x7o2U+3TTrWXIDUlJBy1bQSHbK9v22gaKGJvZtp0I/CA==",
  "notas": [
   {
    "tipo": "correcao",
-   "texto": "Quando o TeamViewer recusa a conexão (janela “Não é possível conectar”), o programa agora reconhece o erro, mostra a mensagem do TeamViewer na faixa e passa para a próxima conexão na hora. Antes ele esperava 90 s por uma senha que não vinha e dizia “Conectei”."
+   "texto": "Primeira conexão depois que a aba principal abre: o programa esvazia e preenche o ID de novo, espera um instante antes de clicar em Conectar e, se o TeamViewer não abrir a sessão em 20 s, tenta de novo (até 2 vezes) com um clique de verdade."
+  },
+  {
+   "tipo": "correcao",
+   "texto": "Se mesmo assim a sessão não abrir, a faixa avisa que o ID já está preenchido e a fila segue (antes ficava 90 s esperando uma senha que nunca viria)."
   },
   {
    "tipo": "melhoria",
-   "texto": "O registro de diagnóstico passa a mostrar a mensagem de erro do TeamViewer e o formato do campo de ID (só a contagem de dígitos, nunca o número)."
+   "texto": "O registro (conexao-automatica.log) agora mostra quando o Web Client pede uma janela de sessão e a quem ela pertence, para diagnosticar casos assim."
   }
  ]
 }

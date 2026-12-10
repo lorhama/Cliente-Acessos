@@ -35,9 +35,12 @@ if (!app.requestSingleInstanceLock()) {
   function tratarJanelas(wc) {
     wc.setWindowOpenHandler(({ url, disposition }) => {
       const ok = url === 'about:blank' || (ehHttps(url) && (HOSTS_OK.test(hostDe(url)) || HOSTS_LOGIN.test(hostDe(url))));
-      if (!ok) { if (ehHttps(url)) shell.openExternal(url); return { action: 'deny' }; }
+      const alvo = url === 'about:blank' ? 'about:blank' : (ehHttps(url) ? hostDe(url) : 'outro');   // só o site: nunca o endereço completo
+      if (!ok) { registrarAuto('janela recusada pelo programa (' + alvo + ')'); if (ehHttps(url)) shell.openExternal(url); return { action: 'deny' }; }
       const conId = embutidor.dono(wc.id);   // aba principal: a conexão da vez; janela da sessão: a conexão dela
-      if (sessaoEmAba && conId && typeof WebContentsView === 'function' && disposition !== 'background-tab') {
+      const emAba = !!(sessaoEmAba && conId && typeof WebContentsView === 'function' && disposition !== 'background-tab');
+      registrarAuto((conId ? conId.slice(0, 8) : 'sem-dona') + ' o Web Client pediu uma janela (' + alvo + ', ' + (emAba ? 'dentro da aba' : 'janela separada') + ')');
+      if (emAba) {
         return { action: 'allow', createWindow: options => {
           try { return embutidor.novoPopup(conId, options); }
           catch (e) { sessaoEmAba = false; enviarMenu('embutir-falhou'); throw e; }
@@ -73,6 +76,17 @@ if (!app.requestSingleInstanceLock()) {
     temSessao: conId => embutidor.idsDe(conId).length > 0,
     executar: (wc, codigo) => wc.executeJavaScriptInIsolatedWorld(autoconectar.MUNDO, [{ code: codigo }]),
     digitar: async (wc, texto) => { wc.focus(); await wc.insertText(texto); },
+    // clique de verdade (mouse) na posição x,y da página, em pixels da página: usado quando o clique de script não abriu a sessão
+    clicar: async (wc, x, y) => {
+      const z = (typeof wc.getZoomFactor === 'function' && wc.getZoomFactor()) || 1;
+      const px = Math.round(x * z), py = Math.round(y * z), espera = ms => new Promise(r => setTimeout(r, ms));
+      wc.focus();
+      wc.sendInputEvent({ type: 'mouseMove', x: px, y: py });
+      await espera(80);
+      wc.sendInputEvent({ type: 'mouseDown', x: px, y: py, button: 'left', clickCount: 1 });
+      await espera(60);
+      wc.sendInputEvent({ type: 'mouseUp', x: px, y: py, button: 'left', clickCount: 1 });
+    },
     avisar: (conId, estado, texto) => enviar('sessao:auto', conId, estado, texto),
     log: registrarAuto,
   });

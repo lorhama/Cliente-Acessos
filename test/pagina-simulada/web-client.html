@@ -11,11 +11,12 @@
 //   modo=loginform  depois do Conectar aparece um formulário de LOGIN (e-mail + senha) em vez do pedido de senha do computador
 //   idioma=en       textos em inglês
 //   modo=recusa     depois do Conectar aparece a janela de erro "Não é possível conectar" (parceiro não conectado), sem pedido de senha
+//   modo=cliquereal o botão Conectar ignora o clique de script (isTrusted falso): só o clique de verdade do mouse abre a sessão (caso real: 1ª conexão depois da aba principal recém-carregada)
 //   reuso=1         depois do logon o pedido de senha some e a página fica pronta para a próxima conexão (a aba principal é uma só)
 const Q = new URLSearchParams(location.search), MODO = Q.get('modo') || 'normal', EN = Q.get('idioma') === 'en';
 const T = EN ? { busca: 'Search and connect', ph: 'Enter partner ID', rot: 'Partner ID', con: 'Connect', tit: 'Enter password', logon: 'Log on', cancel: 'Cancel' }
              : { busca: 'Pesquisar e conectar', ph: 'Insira a ID do usuário final', rot: 'ID do usuário final', con: 'Conectar', tit: 'Insira a senha', logon: 'Fazer logon', cancel: 'Cancelar' };
-window.__estado = { id: '', senha: '' }; window.__cliques = { conectar: 0, logon: 0 }; window.__logon = null; window.__digitado = []; window.__hist = [];
+window.__estado = { id: '', senha: '' }; window.__cliques = { conectar: 0, logon: 0 }; window.__logon = null; window.__digitado = []; window.__hist = []; window.__ignorados = 0;
 const nativo = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
 function controlado(el, chave, pintar) {
   let rastro = '';
@@ -36,7 +37,8 @@ if (MODO === 'sessao') {
   const cartao = el('div', { className: 'cartao' }, el('h3', {}, 'Controlar dispositivo remoto'), el('div', {}, el('label', {}, T.rot), el('div', {}, campo)), el('div', {}, botao));
   document.body.append(topo, cartao);
   controlado(campo, 'id', () => { botao.disabled = window.__estado.id.replace(/\D/g, '').length < 8; });
-  botao.addEventListener('click', () => {
+  botao.addEventListener('click', ev => {
+    if (MODO === 'cliquereal' && !ev.isTrusted) { window.__ignorados++; return; }
     window.__cliques.conectar++;
     setTimeout(() => {
       if (MODO === 'recusa') {

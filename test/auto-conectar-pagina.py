@@ -19,16 +19,18 @@ def conferir(nome, cond, extra=''):
         falhas.append(nome)
 
 
-def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito'), run=1, tvid=TVID):
+def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito'), run=1, tvid=TVID, confiavel=False):
     conectou, logons, vistos, digitados = False, 0, [], []
     for _ in range(max_passos):
-        cfg = {'run': run, 'id': tvid, 'digitarId': not conectou, 'verSenha': conectou and not logons, 'temSenha': bool(senha), 'senha': senha if (conectou and not logons) else ''}
+        cfg = {'run': run, 'id': tvid, 'digitarId': not conectou, 'confiavel': confiavel, 'verSenha': conectou and not logons, 'temSenha': bool(senha), 'senha': senha if (conectou and not logons) else ''}
         try:
             r = json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps(cfg) + ')'))
         except Exception as e:
             r = {'e': 'excecao', 'msg': str(e)[:80]}
         vistos.append(r['e']); rodar.rs.append(r)
         if r['e'] == 'conectar-clicado': conectou = True
+        if r['e'] == 'usar-clique':   # clique de verdade do mouse, como o webContents.sendInputEvent do main.js
+            conectou = True; pg.mouse.click(r['x'], r['y'])
         if r['e'] in parar_em: logons = 1; break
         if r['e'] in ('pede-senha', 'botao-travado', 'login', 'erro') and (r['e'] != 'login' or len(vistos) > 4): break
         if r['e'] == 'usar-digitacao':
@@ -57,6 +59,7 @@ with sync_playwright() as p:
     conferir('terminou com a senha enviada', vistos[-1] == 'logon-clicado', vistos)
     conferir('ID preenchido sem digitação do teclado', est['e']['id'] == TVID and not dig, (est, dig))
     conferir('clicou em Conectar uma vez só', est['c']['conectar'] == 1, est['c'])
+    conferir('esperou um pouco entre preencher o ID e clicar em Conectar', 'aguardando-botao' in vistos[vistos.index('id-preenchido'):vistos.index('conectar-clicado')], vistos)
     conferir('senha entregue ao campo de senha e Fazer logon clicado uma vez', est['l'] == SENHA and est['c']['logon'] == 1, est)
     conferir('a caixa de busca do topo não foi tocada', est['busca'] == '')
     conferir('depois do logon o passo não faz mais nada', json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps({'run': 1, 'id': TVID, 'digitarId': False, 'verSenha': False, 'temSenha': True, 'senha': ''}) + ')'))['e'] in ('aguardando-senha', 'id-diferente', 'sem-campo'))
@@ -90,6 +93,28 @@ with sync_playwright() as p:
     rodar(pg, run=1, tvid='798854303', senha='senhaA!'); time.sleep(0.6)
     v2, _ = rodar(pg, run=1, tvid='123456789', senha='senhaB!', max_passos=6)
     conferir('(controle) sem trocar o número da tentativa o passo não recomeçaria: é ele que faz a segunda conexão andar', 'logon-clicado' not in v2, v2)
+    pg.close()
+
+    print('Duas conexões com o MESMO ID em seguida (campo já vem preenchido da anterior)')
+    pg = pagina('web.teamviewer.com', '?modo=normal&reuso=1')
+    v1, _ = rodar(pg, run=1, senha='senhaA!'); time.sleep(0.6)
+    v2, _ = rodar(pg, run=2, senha='senhaB!')
+    est = pg.evaluate('({c: window.__cliques, h: window.__hist, d: window.__digitado})')
+    conferir('as duas terminaram e cada uma usou a sua senha', v1[-1] == 'logon-clicado' and v2[-1] == 'logon-clicado' and [x['senha'] for x in est['h']] == ['senhaA!', 'senhaB!'], (v1, v2, est))
+    conferir('na segunda o campo foi esvaziado e preenchido de novo (a página recebeu os dois eventos)', est['d'].count('id') == 3, est['d'])
+    pg.close()
+
+    print('Primeiro clique não abre a sessão (a página ignora o clique de script); nova tentativa com clique de verdade')
+    pg = pagina('web.teamviewer.com', '?modo=cliquereal')
+    vistos, _ = rodar(pg, max_passos=14, parar_em=())
+    est = pg.evaluate('({c: window.__cliques, i: window.__ignorados, e: window.__estado})')
+    conferir('o clique de script foi dado e ignorado pela página (reproduz o defeito)', 'conectar-clicado' in vistos and est['i'] == 1 and est['c']['conectar'] == 0 and 'logon-clicado' not in vistos, (vistos, est))
+    rodar.rs = []
+    v2, _ = rodar(pg, run=2, confiavel=True, parar_em=('logon-clicado', 'feito'))
+    est = pg.evaluate('({c: window.__cliques, i: window.__ignorados, l: window.__logon, e: window.__estado})')
+    conferir('a nova tentativa pede o clique de verdade, a sessão abre e a senha é enviada', 'usar-clique' in v2 and v2[-1] == 'logon-clicado' and est['c'] == {'conectar': 1, 'logon': 1} and est['l'] == SENHA, (v2, est))
+    pedido = [r for r in rodar.rs if r['e'] == 'usar-clique']
+    conferir('o pedido de clique traz só posição e formato do campo (sem o ID)', len(pedido) == 1 and set(pedido[0]) == {'e', 'x', 'y', 'n', 'fmt'} and TVID not in json.dumps(pedido[0]), pedido)
     pg.close()
 
     print('O TeamViewer recusa a conexão (janela "Não é possível conectar", sem pedido de senha)')

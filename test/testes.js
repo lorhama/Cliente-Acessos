@@ -231,13 +231,13 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
   const TVID = '798854303', SENHA = 'S3nh@-Secreta!';
   const cfgDe = codigo => JSON.parse(/\)\((\{.*\})\)$/s.exec(codigo)[1]);   // o cfg que foi enviado à página
   // monta um cenário: páginas falsas com respostas combinadas, relógio falso e tudo o que o módulo avisou/registrou
-  const cenario = (respostas, { urls = ['https://web.teamviewer.com/'], senha = SENHA } = {}) => {
+  const cenario = (respostas, { urls = ['https://web.teamviewer.com/'], senha = SENHA, temSessao, clicar } = {}) => {
     const c = { t: 1000, avisos: [], textos: [], logs: [], codigos: [], digitados: [] };
     const ctxs = urls.map((u, i) => ({ i, getURL: () => u }));
     const fila = respostas.slice();
     const a = ac.criar({
-      contextos: () => ctxs, agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {},
-      executar: async (ctx, codigo) => { c.codigos.push({ ctx: ctx.i, codigo, cfg: cfgDe(codigo) }); const r = fila.length > 1 ? fila.shift() : fila[0]; return JSON.stringify(typeof r === 'function' ? r(ctx) : r); },
+      contextos: () => ctxs, agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {}, ...(temSessao ? { temSessao } : {}), ...(clicar ? { clicar } : {}),
+      executar: async (ctx, codigo) => { c.codigos.push({ ctx: ctx.i, codigo, cfg: cfgDe(codigo) }); const r = fila.length > 1 ? fila.shift() : fila[0]; return JSON.stringify(typeof r === 'function' ? r(ctx, cfgDe(codigo)) : r); },
       digitar: async (ctx, texto) => { c.digitados.push(texto); },
       avisar: (conId, estado, texto) => { c.avisos.push(estado); c.textos.push(texto); }, log: l => c.logs.push(l),
     });
@@ -287,6 +287,42 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     const c = cenario([{ e: 'conectar-clicado' }, { e: 'aguardando-senha' }]);
     c.iniciar(); await c.passos(2); c.t += ac.ESPERA_SEM_SENHA + 1000; await c.passos(1);
     assert.deepStrictEqual(c.avisos, ['procurando', 'conectando', 'semsenha']); assert.strictEqual(c.a.estado('conexao-1').logons, 0);
+  });
+  // o Conectar foi clicado e o TeamViewer não abriu nenhuma janela de sessão (caso real: 1ª conexão depois da aba principal recém-carregada)
+  const clicaEEspera = (ctx, cfg) => (cfg.digitarId ? (cfg.confiavel ? { e: 'usar-clique', x: 120, y: 40, n: 9, fmt: 'NNNNNNNNN' } : { e: 'conectar-clicado', n: 9, fmt: 'NNNNNNNNN' }) : { e: 'aguardando-senha' });
+  t('clicou em Conectar e a sessão não abriu: tenta de novo com clique de verdade (no máximo 2 vezes) e termina como "semjanela"', async () => {
+    const cliques = [];
+    const c = cenario([clicaEEspera], { temSessao: () => false, clicar: async (ctx, x, y) => { cliques.push([ctx.i, x, y]); } });
+    c.iniciar(); await c.passos(1);
+    assert.strictEqual(c.codigos[0].cfg.confiavel, false, 'a primeira tentativa usa o clique de script'); assert.strictEqual(c.codigos[0].cfg.espera, ac.ESPERA_ANTES_CLIQUE);
+    c.t += ac.ESPERA_ABRIR - 1000; await c.passos(1); assert.strictEqual(c.logs.filter(l => /tentando de novo/.test(l)).length, 0, 'antes do prazo não tenta de novo');
+    c.t += 2000; await c.passos(2);   // estourou o prazo: refaz o ID e clica de verdade
+    assert(c.logs.some(l => /não abriu a sessão em 20 s; tentando de novo \(1\/2\)/.test(l)), c.logs.join(' | '));
+    assert.deepStrictEqual(cliques, [[0, 120, 40]]); assert.strictEqual(c.codigos[c.codigos.length - 1].cfg.confiavel, true);
+    assert(c.logs.some(l => /clicou em Conectar \[tentativa 2\] \(clique de verdade\)/.test(l)), c.logs.join(' | '));
+    c.t += ac.ESPERA_ABRIR + 1000; await c.passos(2);
+    assert(c.logs.some(l => /tentando de novo \(2\/2\)/.test(l))); assert.strictEqual(cliques.length, 2);
+    c.t += ac.ESPERA_ABRIR + 1000; await c.passos(1); assert.strictEqual(c.logs.filter(l => /tentando de novo/.test(l)).length, 2, 'só 2 novas tentativas');
+    assert.strictEqual(c.avisos.includes('semjanela'), false, 'ainda dentro da espera final');
+    c.t += ac.ESPERA_SEM_SENHA + 1000; await c.passos(1);
+    assert.strictEqual(c.avisos[c.avisos.length - 1], 'semjanela'); assert(/não abriu a sessão/.test(c.textos[c.textos.length - 1]));
+    assert.deepStrictEqual(c.a.estado('conexao-1'), { fim: true, conectou: true, logons: 0 });
+    c.logs.forEach(l => { assert(!l.includes(TVID), 'ID no registro'); assert(!l.includes(SENHA), 'senha no registro'); });
+    assert.strictEqual(c.codigos.filter(x => x.cfg.digitarId && x.codigo.includes(SENHA)).length, 0, 'a senha não vai à página nas tentativas de preencher/clicar (só depois do clique, como sempre)');
+  });
+  t('a sessão abriu (janela da conexão ou página /Connect): não clica de novo, mesmo passando o prazo', async () => {
+    const cliques = [];
+    const c1 = cenario([clicaEEspera], { clicar: async () => { cliques.push(1); } });   // temSessao padrão: a janela existe
+    c1.iniciar(); await c1.passos(1); c1.t += ac.ESPERA_ABRIR + 5000; await c1.passos(2);
+    assert.strictEqual(cliques.length, 0); assert.strictEqual(c1.logs.filter(l => /tentando de novo/.test(l)).length, 0);
+    const c2 = cenario([clicaEEspera], { temSessao: () => false, urls: ['https://web.teamviewer.com/remote-support', 'https://web.teamviewer.com/Connect?x=1'], clicar: async () => { cliques.push(2); } });
+    c2.iniciar(); await c2.passos(1); c2.t += ac.ESPERA_ABRIR + 5000; await c2.passos(2);
+    assert.strictEqual(cliques.length, 0); assert.strictEqual(c2.logs.filter(l => /tentando de novo/.test(l)).length, 0);
+  });
+  t('sem a função de clique de verdade, a nova tentativa usa o clique de script (e mesmo assim termina)', async () => {
+    const c = cenario([clicaEEspera], { temSessao: () => false });
+    c.iniciar(); await c.passos(1); c.t += ac.ESPERA_ABRIR + 1000; await c.passos(2);
+    assert(c.logs.some(l => /tentando de novo \(1\/2\)/.test(l))); assert.strictEqual(c.codigos[c.codigos.length - 1].cfg.confiavel, false);
   });
   t('a janela da sessão (outra página da conexão) também é conferida, e é ela que pode receber a senha', async () => {
     const vez = [0, 0];

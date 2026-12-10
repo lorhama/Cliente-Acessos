@@ -1,5 +1,10 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.11 — 10/12/2026
+- Correção: Primeira conexão depois que a aba principal abre: o programa esvazia e preenche o ID de novo, espera um instante antes de clicar em Conectar e, se o TeamViewer não abrir a sessão em 20 s, tenta de novo (até 2 vezes) com um clique de verdade.
+- Correção: Se mesmo assim a sessão não abrir, a faixa avisa que o ID já está preenchido e a fila segue (antes ficava 90 s esperando uma senha que nunca viria).
+- Melhoria: O registro (conexao-automatica.log) agora mostra quando o Web Client pede uma janela de sessão e a quem ela pertence, para diagnosticar casos assim.
+
 ## 1.0.10 — 10/12/2026
 - Correção: Quando o TeamViewer recusa a conexão (janela “Não é possível conectar”), o programa agora reconhece o erro, mostra a mensagem do TeamViewer na faixa e passa para a próxima conexão na hora. Antes ele esperava 90 s por uma senha que não vinha e dizia “Conectei”.
 - Melhoria: O registro de diagnóstico passa a mostrar a mensagem de erro do TeamViewer e o formato do campo de ID (só a contagem de dígitos, nunca o número).
