@@ -1,5 +1,9 @@
 # Histórico de versões do Cliente Acessos
 
+## 1.0.10 — 10/12/2026
+- Correção: Quando o TeamViewer recusa a conexão (janela “Não é possível conectar”), o programa agora reconhece o erro, mostra a mensagem do TeamViewer na faixa e passa para a próxima conexão na hora. Antes ele esperava 90 s por uma senha que não vinha e dizia “Conectei”.
+- Melhoria: O registro de diagnóstico passa a mostrar a mensagem de erro do TeamViewer e o formato do campo de ID (só a contagem de dígitos, nunca o número).
+
 ## 1.0.9 — 09/12/2026
 - Melhoria: Botão “Fechar todas” na tela de cada loja: encerra de uma vez todas as sessões da loja, as abertas e as que esperam na fila, com uma pergunta só.
 - Melhoria: Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas.

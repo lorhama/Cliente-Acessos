@@ -1,6 +1,20 @@
 {
  "versoes": [
   {
+   "versao": "1.0.10",
+   "data": "10/12/2026",
+   "itens": [
+    {
+     "tipo": "correcao",
+     "texto": "Quando o TeamViewer recusa a conexão (janela “Não é possível conectar”), o programa agora reconhece o erro, mostra a mensagem do TeamViewer na faixa e passa para a próxima conexão na hora. Antes ele esperava 90 s por uma senha que não vinha e dizia “Conectei”."
+    },
+    {
+     "tipo": "melhoria",
+     "texto": "O registro de diagnóstico passa a mostrar a mensagem de erro do TeamViewer e o formato do campo de ID (só a contagem de dígitos, nunca o número)."
+    }
+   ]
+  },
+  {
    "versao": "1.0.9",
    "data": "09/12/2026",
    "itens": [
@@ -107,20 +121,6 @@
     {
      "tipo": "melhoria",
      "texto": "Configurações: opção para voltar a abrir a sessão em janela separada"
-    }
-   ]
-  },
-  {
-   "versao": "1.0.2",
-   "data": "17/11/2026",
-   "itens": [
-    {
-     "tipo": "melhoria",
-     "texto": "Senha do TeamViewer em cada conexão, já sugerida com a senha padrão (#tvtrier!), que pode ser trocada em Configurações"
-    },
-    {
-     "tipo": "melhoria",
-     "texto": "Botão “Copiar senha” no cartão e na faixa da sessão (a senha sai da área de transferência em 1 minuto)"
     }
    ]
   }

@@ -84,8 +84,13 @@ function PASSO(cfg) {
     var RE_CONECTAR = /^(conectar|connect|verbinden|se connecter|conectarse|connettiti|connetti|verbinding maken|połącz|подключиться|接続|连接|連線|연결)$/i;
     var RE_CONFIRMAR = /^(fazer logon|logon|log on|login|log in|entrar|conectar|connect|ok|continuar|continue|confirmar|confirm|anmelden|se connecter|iniciar sess[ãa]o|aceptar|acceder|accedi|zaloguj|войти)$/i;
     var RE_USUARIO = /(^|[^a-z])(username|user|email|e-mail|login)([^a-z]|$)/i;
+    // janela de erro do TeamViewer depois do Conectar ("Não é possível conectar: seu parceiro não está conectado…")
+    var RE_FALHA = /n[ãa]o [ée] poss[ií]vel conectar|n[ãa]o foi poss[ií]vel conectar|parceiro n[ãa]o est[áa] conectado|n[ãa]o consegu(?:imos|iu) conectar|cannot connect|can[’']t connect|unable to connect|could not connect|couldn[’']t connect|partner (?:is not|isn[’']t) connected|autentica[çc][ãa]o falhou|authentication failed|acesso negado|access denied|limite de sess|session limit|conex[ãa]o recusada|connection (?:was )?(?:refused|rejected)|vers[ãa]o incompat[ií]vel|incompatible version/i;
+    var RE_OK = /^(ok|fechar|close|entendi|got it)$/i;
 
     var idTxt = String(cfg.id || '').replace(/\D/g, '');
+    // como o campo mostra o ID (ex.: "NNN NNN NNN"), para o registro; nunca os números
+    var formato = function (c) { return String(c.value || '').replace(/\d/g, 'N').replace(/[^N\s.\-]/g, '?').slice(0, 20); };
 
     // ---- 1) pedido de senha (só depois que o programa clicou em Conectar) ----
     if (cfg.verSenha) {
@@ -121,6 +126,14 @@ function PASSO(cfg) {
       }
     }
 
+    // ---- 1b) o TeamViewer recusou a conexão: aparece uma janela de erro com botão OK e nenhum pedido de senha (só depois do nosso clique em Conectar) ----
+    if (cfg.verSenha) {
+      var corpo = texto(document.body).slice(0, 6000), falha = RE_FALHA.exec(corpo);
+      if (falha && todos('button,[role=button],input[type=button],input[type=submit]').some(function (b) { return visivel(b) && RE_OK.test(texto(b) || b.value || b.getAttribute('aria-label') || ''); })) {
+        return saida('recusada', { msg: corpo.slice(falha.index, falha.index + 200).replace(/\d[\d\s.\-]{5,}\d/g, '…') });   // sem números: nunca o ID
+      }
+    }
+
     // ---- 2) campo de ID e botão Conectar ----
     var campos = todos('input').filter(function (i) { return visivel(i) && !i.disabled && !i.readOnly && /^(|text|search|tel|number)$/i.test(i.type); });
     var campo = null;
@@ -144,7 +157,7 @@ function PASSO(cfg) {
       return (campo.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && RE_CONECTAR.test(texto(b) || b.value || b.getAttribute('aria-label') || '');
     })[0] || null;
     if (!btn) {
-      if (Date.now() - S.idT > 1500) { S.conectou = true; enter(campo); return saida('conectar-clicado', { via: 'enter' }); }
+      if (Date.now() - S.idT > 1500) { S.conectou = true; enter(campo); return saida('conectar-clicado', { via: 'enter', n: idTxt.length, fmt: formato(campo) }); }
       return saida('sem-botao');
     }
     if (desabilitado(btn)) {
@@ -155,7 +168,7 @@ function PASSO(cfg) {
       return saida('aguardando-botao');
     }
     S.conectou = true; btn.click();
-    return saida('conectar-clicado');
+    return saida('conectar-clicado', { n: idTxt.length, fmt: formato(campo) });
   } catch (e) {
     return JSON.stringify({ e: 'erro', msg: String(e && e.message || e).slice(0, 120) });
   }
@@ -174,9 +187,16 @@ const TEXTOS = {
   manual: 'O TeamViewer pediu a senha, mas esta conexão não tem senha salva. Digite a senha (ou use “Editar” para salvá-la).',
   parou: 'Não consegui preencher sozinho. Use “Copiar ID” e “Copiar senha” e cole no Web Client.',
   travou: 'O botão do TeamViewer não liberou. Clique nele você mesmo (ID e senha: “Copiar ID” / “Copiar senha”).',
+  recusada: 'O TeamViewer não deixou conectar. Confira o ID desta conexão e se o computador está ligado.',
+};
+// a mensagem do próprio TeamViewer (primeira frase, sem números) + o que testar
+const textoRecusada = msg => {
+  const frase = (String(msg || '').replace(/\s+/g, ' ').split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
+  return 'O TeamViewer não deixou conectar' + (frase ? ': “' + frase + '”' : '.') +
+    ' Confira o ID e se o computador está ligado. Se esta conexão já está aberta no aplicativo do TeamViewer, feche lá e use “Reconectar” para testar.';
 };
 // terminou sem ter aberto sessão: não há janela para esperar
-const SEM_JANELA = { parou: 1, travou: 1 };
+const SEM_JANELA = { parou: 1, travou: 1, recusada: 1 };
 
 // criar({ contextos, temSessao, executar, digitar, avisar, log, agora, setIntervalo, limparIntervalo })
 //   contextos(conId)       páginas (webContents) usadas pela conexão: a aba principal e as janelas que a conexão já abriu
@@ -233,9 +253,9 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
     ids.forEach(retirar); anunciarFila(); avancar();
     if (!ativa && !fila.length) desligar();
   }
-  function terminar(conId, st, estado) {
+  function terminar(conId, st, estado, texto) {
     st.fim = true; st.tFim = agora(); st.resultado = estado;
-    dizer(conId, st, estado); registrar(conId.slice(0, 8) + ' fim: ' + estado);
+    dizer(conId, st, estado, texto); registrar(conId.slice(0, 8) + ' fim: ' + estado);
     avancar();
   }
   function retirar(conId) {
@@ -271,12 +291,17 @@ function criar({ contextos, temSessao = () => true, executar, digitar, avisar, l
           case 'id-preenchido': case 'aguardando-botao': dizer(conId, st, 'id'); break;
           case 'conectar-clicado':
             st.conectou = true; st.tConectou = agora(); st.prazo = Math.min(agora() + PRAZO, st.limite);
-            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '') + ' em ' + caminho(ctx)); dizer(conId, st, 'conectando'); break;
+            registrar(conId.slice(0, 8) + ' clicou em Conectar' + (r.via ? ' (' + r.via + ')' : '') + (r.n ? ' [campo de ID com ' + r.n + ' dígitos, formato ' + String(r.fmt || '').replace(/[^N\s.\-?]/g, '') + ']' : '') + ' em ' + caminho(ctx)); dizer(conId, st, 'conectando'); break;
           case 'aguardando-senha': dizer(conId, st, 'conectando'); break;
           case 'senha-preenchida': case 'aguardando-botao-senha': dizer(conId, st, 'senha'); break;
           case 'logon-clicado': st.logons++; registrar(conId.slice(0, 8) + ' senha enviada' + (r.via ? ' (' + r.via + ')' : '') + ' em ' + caminho(ctx)); terminar(conId, st, 'ok'); break;
           case 'feito': terminar(conId, st, 'ok'); break;
           case 'pede-senha': terminar(conId, st, 'manual'); break;
+          case 'recusada': {   // a janela de erro do TeamViewer ("Não é possível conectar"): não adianta esperar a senha, e a fila segue
+            const msg = String(r.msg || '').replace(/\s+/g, ' ').replace(/\d[\d\s.\-]{5,}\d/g, '…').slice(0, 200);
+            registrar(conId.slice(0, 8) + ' recusada pelo TeamViewer em ' + caminho(ctx) + ': ' + msg);
+            terminar(conId, st, 'recusada', textoRecusada(msg)); break;
+          }
           case 'botao-travado': registrar(conId.slice(0, 8) + ' botão não liberou'); terminar(conId, st, 'travou'); break;
           case 'usar-digitacao':
             registrar(conId.slice(0, 8) + ' preenchimento normal não pegou; digitando em ' + r.alvo);

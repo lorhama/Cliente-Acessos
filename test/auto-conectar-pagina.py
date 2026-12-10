@@ -27,7 +27,7 @@ def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito'), r
             r = json.loads(pg.evaluate('(' + PASSO + ')(' + json.dumps(cfg) + ')'))
         except Exception as e:
             r = {'e': 'excecao', 'msg': str(e)[:80]}
-        vistos.append(r['e'])
+        vistos.append(r['e']); rodar.rs.append(r)
         if r['e'] == 'conectar-clicado': conectou = True
         if r['e'] in parar_em: logons = 1; break
         if r['e'] in ('pede-senha', 'botao-travado', 'login', 'erro') and (r['e'] != 'login' or len(vistos) > 4): break
@@ -37,6 +37,8 @@ def rodar(pg, senha=SENHA, max_passos=45, parar_em=('logon-clicado', 'feito'), r
         time.sleep(0.6)
     return vistos, digitados
 
+
+rodar.rs = []   # resultados de cada passo (para os testes que querem ver os detalhes)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -90,6 +92,15 @@ with sync_playwright() as p:
     conferir('(controle) sem trocar o número da tentativa o passo não recomeçaria: é ele que faz a segunda conexão andar', 'logon-clicado' not in v2, v2)
     pg.close()
 
+    print('O TeamViewer recusa a conexão (janela "Não é possível conectar", sem pedido de senha)')
+    pg = pagina('web.teamviewer.com', '?modo=recusa')
+    rodar.rs = []
+    vistos, dig = rodar(pg, parar_em=('logon-clicado', 'feito', 'recusada'))
+    clique = [r for r in rodar.rs if r['e'] == 'conectar-clicado']
+    conferir('reconhece a janela de erro e termina como "recusada"', vistos[-1] == 'recusada', vistos)
+    conferir('a mensagem do TeamViewer vem no resultado, sem os números do ID', 'Não é possível conectar' in rodar.rs[-1].get('msg', '') and TVID not in rodar.rs[-1].get('msg', '') and not any(ch.isdigit() for ch in rodar.rs[-1].get('msg', '')), rodar.rs[-1])
+    conferir('o clique em Conectar informa só a contagem e o formato do campo de ID', len(clique) == 1 and clique[0].get('n') == len(TVID) and set(clique[0].get('fmt', '')) <= set('N .-'), clique)
+    pg.close()
     print('Segurança')
     pg = pagina('account.teamviewer.com', '?modo=loginform')
     vistos, _ = rodar(pg, max_passos=8)

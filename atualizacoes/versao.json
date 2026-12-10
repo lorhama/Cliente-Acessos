@@ -1,18 +1,18 @@
 {
- "versao": "1.0.9",
- "data": "09/12/2026",
- "arquivo": "atualizacao-1.0.9.zip",
- "sha256": "8a4ff9a15a419aefe682d6e4c84e5a203ea96fc6f28c23ea3dea36b98c9e1a51",
- "tamanho": 77466,
- "assinatura": "Ccg9ZYDwswYp5i1N6h9XLkl2k1zFsTci1q91UxAaSGPbs/W4aCeA8+ojT93/+YleQHmrdnUfzHP5GGCTinKfBA==",
+ "versao": "1.0.10",
+ "data": "10/12/2026",
+ "arquivo": "atualizacao-1.0.10.zip",
+ "sha256": "539192ae8744fa625461df2f68d6ff5b74faab68503064757030c70a535a4d27",
+ "tamanho": 78510,
+ "assinatura": "R8K8ru7EVU7b76POx0JSsAebgT+6xXfzakwS6IFZbDpLhhvSJsMo0cizZngjVhFiNEr/MU2+mHBRxj54N/R9BQ==",
  "notas": [
   {
-   "tipo": "melhoria",
-   "texto": "Botão “Fechar todas” na tela de cada loja: encerra de uma vez todas as sessões da loja, as abertas e as que esperam na fila, com uma pergunta só."
+   "tipo": "correcao",
+   "texto": "Quando o TeamViewer recusa a conexão (janela “Não é possível conectar”), o programa agora reconhece o erro, mostra a mensagem do TeamViewer na faixa e passa para a próxima conexão na hora. Antes ele esperava 90 s por uma senha que não vinha e dizia “Conectei”."
   },
   {
    "tipo": "melhoria",
-   "texto": "Na aba “TeamViewer principal” há o botão “Fechar todas as sessões”, que encerra as sessões de todas as lojas."
+   "texto": "O registro de diagnóstico passa a mostrar a mensagem de erro do TeamViewer e o formato do campo de ID (só a contagem de dígitos, nunca o número)."
   }
  ]
 }

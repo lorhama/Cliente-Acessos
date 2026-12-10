@@ -232,14 +232,14 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
   const cfgDe = codigo => JSON.parse(/\)\((\{.*\})\)$/s.exec(codigo)[1]);   // o cfg que foi enviado à página
   // monta um cenário: páginas falsas com respostas combinadas, relógio falso e tudo o que o módulo avisou/registrou
   const cenario = (respostas, { urls = ['https://web.teamviewer.com/'], senha = SENHA } = {}) => {
-    const c = { t: 1000, avisos: [], logs: [], codigos: [], digitados: [] };
+    const c = { t: 1000, avisos: [], textos: [], logs: [], codigos: [], digitados: [] };
     const ctxs = urls.map((u, i) => ({ i, getURL: () => u }));
     const fila = respostas.slice();
     const a = ac.criar({
       contextos: () => ctxs, agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {},
       executar: async (ctx, codigo) => { c.codigos.push({ ctx: ctx.i, codigo, cfg: cfgDe(codigo) }); const r = fila.length > 1 ? fila.shift() : fila[0]; return JSON.stringify(typeof r === 'function' ? r(ctx) : r); },
       digitar: async (ctx, texto) => { c.digitados.push(texto); },
-      avisar: (conId, estado) => c.avisos.push(estado), log: l => c.logs.push(l),
+      avisar: (conId, estado, texto) => { c.avisos.push(estado); c.textos.push(texto); }, log: l => c.logs.push(l),
     });
     c.a = a; c.iniciar = () => a.iniciar('conexao-1', { tvid: TVID, senha });
     c.passos = async n => { for (let i = 0; i < n; i++) { await a.tick('conexao-1'); c.t += 600; } };
@@ -391,6 +391,26 @@ console.log('conexão automática (autoconectar.js, com páginas simuladas)');
     ['A', 'B', 'C'].forEach(x => c.a.iniciar(x, { tvid: TVID, senha: SENHA }));
     c.a.pararVarias(['A', 'B']); assert.strictEqual(c.a.ativa(), 'C'); assert.strictEqual(c.a.posicao('C'), 0);
     c.a.pararVarias([]); c.a.pararVarias(['nao-existe']); assert.strictEqual(c.a.ativa(), 'C', 'lista vazia ou desconhecida não mexe em nada');
+  });
+  t('o TeamViewer recusa ("Não é possível conectar"): termina na hora com a mensagem dele, sem esperar a senha, e a fila segue', async () => {
+    const c = { t: 1000, avisos: [], textos: [], logs: [] };
+    const msg = 'Não é possível conectar Seu parceiro não está conectado à internet ou o TeamViewer de seu parceiro não está aberto ainda. Peça para que seu parceiro verifique. ' + TVID;
+    const a = ac.criar({
+      contextos: () => [{ getURL: () => 'https://web.teamviewer.com/Connect?x=1' }], temSessao: () => false, agora: () => c.t, setIntervalo: () => 1, limparIntervalo: () => {},
+      executar: async (ctx, codigo) => { const cfg = cfgDe(codigo); return JSON.stringify(cfg.digitarId ? { e: 'conectar-clicado', n: 10, fmt: 'N NNN NNN NNN' } : (cfg.id === '111111111' ? { e: 'recusada', msg } : { e: 'logon-clicado' })); },
+      digitar: async () => {}, avisar: (id, e, tx) => { c.avisos.push(id + ':' + e); c.textos.push(tx); }, log: l => c.logs.push(l),
+    });
+    a.iniciar('A', { tvid: '111111111', senha: SENHA }); a.iniciar('B', { tvid: '222222222', senha: SENHA });
+    await a.rodada(); c.t += 600; await a.rodada();          // A clica em Conectar; o TeamViewer mostra o erro
+    assert(c.avisos.includes('A:recusada'), c.avisos.join()); assert.strictEqual(a.estado('A').logons, 0);
+    const txt = c.textos[c.avisos.indexOf('A:recusada')];
+    assert(/Não é possível conectar/.test(txt) && /Reconectar/.test(txt), txt); assert(!txt.includes(TVID), 'o texto da tela não leva números do ID');
+    assert(c.logs.some(l => /recusada pelo TeamViewer em \/Connect: Não é possível conectar/.test(l)), c.logs.join(' | '));
+    assert(c.logs.some(l => /clicou em Conectar \[campo de ID com 10 dígitos, formato N NNN NNN NNN\] em \/Connect/.test(l)), c.logs.join(' | '));
+    c.logs.forEach(l => { assert(!l.includes(TVID)); assert(!l.includes(SENHA)); });
+    const tFalha = c.t; c.t += ac.PAUSA_ENTRE + 100; await a.rodada();
+    assert.strictEqual(a.ativa(), 'B', 'a próxima conexão começa logo (sem os ' + ac.ESPERA_SEM_SENHA / 1000 + ' s de espera da senha)'); assert(c.t - tFalha < 5000);
+    assert(c.avisos.includes('B:procurando'));
   });
   t('nunca duas conexões rodam ao mesmo tempo e nenhuma senha vai para o registro', async () => {
     const c = multi({ janela: () => true });

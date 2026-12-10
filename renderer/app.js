@@ -556,7 +556,7 @@ window.addEventListener('beforeunload', () => {
     const s = sessoes.get(conId); if (!s) return;
     s.popups = n;
     if (n > 0) s.tevePopup = true;
-    else if (s.tevePopup) { s.estado = 'encerrada'; s.autoTxt = 'A sessão desta conexão foi encerrada. Use “Reconectar” para abrir de novo.'; }
+    else if (s.tevePopup) { const recusada = s.estado === 'recusada'; s.estado = 'encerrada'; if (!recusada) s.autoTxt = 'A sessão desta conexão foi encerrada. Use “Reconectar” para abrir de novo.'; }   // recusada: a explicação do TeamViewer continua na tela
     render();
   });
   render();
